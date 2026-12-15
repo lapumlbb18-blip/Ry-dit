@@ -1,0 +1,21 @@
+[package]
+name = "lizer"
+version = "0.11.2"
+edition = "2021"
+description = "Legacy wrapper for Ry lexer + parser (backward compatibility)"
+license = "MIT"
+repository = "https://github.com/lapumlbb18-blip/Rydit"
+keywords = ["lexer", "parser", "ry", "deprecated"]
+categories = ["compilers", "game-engines"]
+
+[dependencies]
+# Re-export de nuevos crates para compatibilidad
+ry-lexer = { path = "../ry-lexer", version = "0.1.0" }
+ry-parser = { path = "../ry-parser", version = "0.1.0" }
+
+# Re-exports públicos
+[package.metadata.docs.rs]
+features = ["full"]
+
+[features]
+full = []

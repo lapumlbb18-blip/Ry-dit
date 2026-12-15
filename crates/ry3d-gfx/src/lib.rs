@@ -1,0 +1,1055 @@
+//! # Ry3D Graphics Layer (ry3d-gfx)
+//!
+//! **Mundo 3D para Ry-Dit** — Crate independiente de ry-gfx (2D)
+//!
+//! ## Filosofía
+//!
+//! ry-gfx = 2D (círculos, rects, líneas, sprites)
+//! ry3d-gfx = 3D (cubos, esferas, cilindros, modelos)
+//!
+//! Comparten `ColorRydit` y la base de raylib, pero son crates separados.
+
+#![allow(clippy::too_many_arguments)]
+
+// Controles táctiles en pantalla (como RayGunz)
+pub mod touch_controls;
+
+// Necesario para tipos raylib internos
+#[allow(unused_imports)]
+use raylib::prelude::*;
+use ry_gfx::ColorRydit;
+
+/// Convertir ColorRydit a ffi::Color (para funciones FFI 3D)
+fn to_ffi_color(c: ColorRydit) -> raylib::ffi::Color {
+    let rc = c.to_color();
+    unsafe { std::mem::transmute::<raylib::prelude::Color, raylib::ffi::Color>(rc) }
+}
+
+// ============================================================================
+// RE-EXPORTS
+// ============================================================================
+
+pub use raylib::core::camera::Camera3D;
+pub use raylib::prelude::Vector3;
+
+/// Alias: Camera = Camera3D
+pub type Camera = Camera3D;
+
+// ============================================================================
+// MODELOS 3D — Carga de assets .gltf, .obj, .iqm, .vox
+// ============================================================================
+
+/// Modelo 3D cargado desde archivo (.gltf, .obj, .iqm, .vox, .mdl)
+///
+/// Los formatos soportados son:
+/// - **GLTF/GLB** — estándar abierto (recomendado)
+/// - **OBJ** — Wavefront OBJ
+/// - **IQM** — Inter-Quake Model (con animaciones)
+/// - **VOX** — MagicaVoxel (voxel models)
+/// - **MDL** — Quake model
+pub struct Model3D {
+    inner: raylib::ffi::Model,
+    loaded: bool,
+}
+
+impl Model3D {
+    /// Cargar modelo desde archivo (usa FFI directo de raylib)
+    ///
+    /// # Nota
+    /// Esta función debe llamarse DENTRO de un contexto raylib activo
+    /// (después de init_window y antes de close_window).
+    pub fn load(path: &str) -> Result<Self, String> {
+        use std::ffi::CString;
+        let c_path = CString::new(path).map_err(|e| e.to_string())?;
+        let model = unsafe { raylib::ffi::LoadModel(c_path.as_ptr()) };
+        if model.meshCount > 0 {
+            Ok(Self { inner: model, loaded: true })
+        } else {
+            Err(format!("No se pudo cargar modelo '{}'", path))
+        }
+    }
+
+    /// Verificar si el modelo está cargado
+    pub fn is_loaded(&self) -> bool { self.loaded }
+}
+
+impl Drop for Model3D {
+    fn drop(&mut self) {
+        if self.loaded {
+            unsafe { raylib::ffi::UnloadModel(self.inner) };
+        }
+    }
+}
+
+/// Builder conveniente para Camera3D
+pub struct Camera3DBuilder {
+    position: Vector3,
+    target: Vector3,
+    up: Vector3,
+    fovy: f32,
+}
+
+impl Camera3DBuilder {
+    pub fn new() -> Self {
+        Self {
+            position: Vector3::new(10.0, 10.0, 10.0),
+            target: Vector3::zero(),
+            up: Vector3::new(0.0, 1.0, 0.0),
+            fovy: 45.0,
+        }
+    }
+
+    pub fn position(mut self, pos: Vector3) -> Self { self.position = pos; self }
+    pub fn target(mut self, target: Vector3) -> Self { self.target = target; self }
+    pub fn up(mut self, up: Vector3) -> Self { self.up = up; self }
+    pub fn fovy(mut self, fovy: f32) -> Self { self.fovy = fovy; self }
+
+    pub fn perspective(self) -> Camera3D {
+        Camera3D::perspective(self.position, self.target, self.up, self.fovy)
+    }
+
+    pub fn orthographic(self) -> Camera3D {
+        Camera3D::orthographic(self.position, self.target, self.up, self.fovy)
+    }
+}
+
+impl Default for Camera3DBuilder {
+    fn default() -> Self { Self::new() }
+}
+
+// ============================================================================
+// CÁMARAS 3D AVANZADAS
+// ============================================================================
+
+/// Cámara orbital — mouse drag para rotar, scroll para zoom
+/// Ideal para visores 3D, editores, escenas estáticas
+pub struct OrbitCamera3D {
+    pub target: Vector3,
+    pub distance: f32,
+    pub yaw: f32,    // rotación horizontal (radianes)
+    pub pitch: f32,  // rotación vertical (radianes)
+    pub min_pitch: f32,
+    pub max_pitch: f32,
+    pub min_distance: f32,
+    pub max_distance: f32,
+}
+
+impl OrbitCamera3D {
+    pub fn new(target: Vector3, distance: f32, yaw: f32, pitch: f32) -> Self {
+        Self {
+            target,
+            distance,
+            yaw,
+            pitch,
+            min_pitch: -89.0_f32.to_radians(),
+            max_pitch: 89.0_f32.to_radians(),
+            min_distance: 1.0,
+            max_distance: 1000.0,
+        }
+    }
+
+    /// Desde posición inicial mirando a target
+    pub fn from_position(pos: Vector3, target: Vector3) -> Self {
+        let dx = pos.x - target.x;
+        let dy = pos.y - target.y;
+        let dz = pos.z - target.z;
+        let distance = (dx * dx + dy * dy + dz * dz).sqrt();
+        let yaw = dz.atan2(dx);
+        let pitch = (dy / distance).asin();
+        Self::new(target, distance, yaw, pitch)
+    }
+
+    /// Actualizar cámara con input de mouse
+    pub fn update(&mut self, dx: f32, dy: f32, scroll: f32, mouse_down: bool) {
+        if mouse_down {
+            self.yaw += dx * 0.005;
+            self.pitch -= dy * 0.005;
+            self.pitch = self.pitch.clamp(self.min_pitch, self.max_pitch);
+        }
+        self.distance -= scroll * 2.0;
+        self.distance = self.distance.clamp(self.min_distance, self.max_distance);
+    }
+
+    /// Convertir a Camera3D de raylib
+    pub fn to_camera(&self) -> Camera3D {
+        let x = self.target.x + self.distance * self.pitch.cos() * self.yaw.cos();
+        let y = self.target.y + self.distance * self.pitch.sin();
+        let z = self.target.z + self.distance * self.pitch.cos() * self.yaw.sin();
+        Camera3D::perspective(
+            Vector3::new(x, y, z),
+            self.target,
+            Vector3::new(0.0, 1.0, 0.0),
+            45.0,
+        )
+    }
+
+    /// Obtener posición actual de la cámara
+    pub fn position(&self) -> Vector3 {
+        let x = self.target.x + self.distance * self.pitch.cos() * self.yaw.cos();
+        let y = self.target.y + self.distance * self.pitch.sin();
+        let z = self.target.z + self.distance * self.pitch.cos() * self.yaw.sin();
+        Vector3::new(x, y, z)
+    }
+
+    /// Resetear a posición inicial
+    pub fn reset(&mut self, target: Vector3, distance: f32, yaw: f32, pitch: f32) {
+        self.target = target;
+        self.distance = distance;
+        self.yaw = yaw;
+        self.pitch = pitch;
+    }
+}
+
+/// Cámara FPS — WASD para mover, mouse para mirar
+/// Ideal para juegos, exploración 3D, primera persona
+pub struct FpsCamera3D {
+    pub position: Vector3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub speed: f32,
+    pub sensitivity: f32,
+    pub min_pitch: f32,
+    pub max_pitch: f32,
+}
+
+impl FpsCamera3D {
+    pub fn new(position: Vector3, yaw: f32, pitch: f32) -> Self {
+        Self {
+            position,
+            yaw,
+            pitch,
+            speed: 5.0,
+            sensitivity: 0.003,
+            min_pitch: -89.0_f32.to_radians(),
+            max_pitch: 89.0_f32.to_radians(),
+        }
+    }
+
+    /// Desde posición inicial mirando hacia adelante (eje -Z)
+    pub fn from_position(pos: Vector3) -> Self {
+        Self::new(pos, 0.0, 0.0)
+    }
+
+    /// Actualizar cámara con input
+    pub fn update(&mut self, dx: f32, dy: f32, forward: bool, backward: bool, left: bool, right: bool, dt: f32) {
+        // Mouse look
+        self.yaw += dx * self.sensitivity;
+        self.pitch -= dy * self.sensitivity;
+        self.pitch = self.pitch.clamp(self.min_pitch, self.max_pitch);
+
+        // WASD movement
+        let move_speed = self.speed * dt;
+        let forward_dir = Vector3::new(-self.yaw.sin(), 0.0, -self.yaw.cos());
+        let right_dir = Vector3::new(self.yaw.cos(), 0.0, -self.yaw.sin());
+
+        if forward {
+            self.position.x += forward_dir.x * move_speed;
+            self.position.y += forward_dir.y * move_speed;
+            self.position.z += forward_dir.z * move_speed;
+        }
+        if backward {
+            self.position.x -= forward_dir.x * move_speed;
+            self.position.y -= forward_dir.y * move_speed;
+            self.position.z -= forward_dir.z * move_speed;
+        }
+        if left {
+            self.position.x -= right_dir.x * move_speed;
+            self.position.y -= right_dir.y * move_speed;
+            self.position.z -= right_dir.z * move_speed;
+        }
+        if right {
+            self.position.x += right_dir.x * move_speed;
+            self.position.y += right_dir.y * move_speed;
+            self.position.z += right_dir.z * move_speed;
+        }
+    }
+
+    /// Convertir a Camera3D de raylib
+    pub fn to_camera(&self) -> Camera3D {
+        let target = Vector3::new(
+            self.position.x - self.yaw.sin() * self.pitch.cos(),
+            self.position.y + self.pitch.sin(),
+            self.position.z - self.yaw.cos() * self.pitch.cos(),
+        );
+        Camera3D::perspective(
+            self.position,
+            target,
+            Vector3::new(0.0, 1.0, 0.0),
+            60.0,
+        )
+    }
+
+    /// Obtener dirección forward
+    pub fn forward(&self) -> Vector3 {
+        Vector3::new(-self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), -self.yaw.cos() * self.pitch.cos())
+    }
+
+    /// Obtener dirección right
+    pub fn right(&self) -> Vector3 {
+        Vector3::new(self.yaw.cos(), 0.0, -self.yaw.sin())
+    }
+
+    /// Cambiar velocidad
+    pub fn set_speed(&mut self, speed: f32) {
+        self.speed = speed;
+    }
+
+    /// Cambiar sensibilidad
+    pub fn set_sensitivity(&mut self, sensitivity: f32) {
+        self.sensitivity = sensitivity;
+    }
+}
+
+// ============================================================================
+// DRAW HANDLE 3D
+// ============================================================================
+
+/// Handle de dibujo 3D.
+///
+/// Se crea con `DrawHandle3D::new(&camera)`.
+/// Al salir de scope, llama `EndMode3D()` automáticamente.
+///
+/// # Ejemplo
+///
+/// ```rust,ignore
+/// // Dentro de tu game loop con raylib:
+/// let mut d = gfx.begin_draw();
+/// d.clear(ColorRydit::Negro);
+///
+/// let mut h3d = DrawHandle3D::new(&camera);
+/// h3d.draw_cube_3d((0, 0, 0), (2, 2, 2), ColorRydit::Rojo);
+/// drop(h3d); // sale de modo 3D
+///
+/// d.draw_text("HUD", 10, 10, 20, ColorRydit::Blanco);
+/// ```
+pub struct DrawHandle3D<'a> {
+    _camera: &'a Camera3D,
+}
+
+impl<'a> DrawHandle3D<'a> {
+    /// Entrar modo 3D
+    pub fn new(camera: &'a Camera3D) -> Self {
+        unsafe { raylib::ffi::BeginMode3D((*camera).into()) };
+        Self { _camera: camera }
+    }
+
+    /// Dibujar cubo 3D (sólido)
+    pub fn draw_cube_3d(&mut self, pos: (f32,f32,f32), size: (f32,f32,f32), color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCube(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                size.0, size.1, size.2, to_ffi_color(color));
+        }
+    }
+
+    /// Cubo wireframe
+    pub fn draw_cube_wires_3d(&mut self, pos: (f32,f32,f32), size: (f32,f32,f32), color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCubeWires(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                size.0, size.1, size.2, to_ffi_color(color));
+        }
+    }
+
+    /// Esfera sólida
+    pub fn draw_sphere_3d(&mut self, center: (f32,f32,f32), radius: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawSphere(
+                raylib::ffi::Vector3 { x: center.0, y: center.1, z: center.2 },
+                radius, to_ffi_color(color));
+        }
+    }
+
+    /// Esfera wireframe
+    pub fn draw_sphere_wires_3d(&mut self, center: (f32,f32,f32), radius: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawSphereWires(
+                raylib::ffi::Vector3 { x: center.0, y: center.1, z: center.2 },
+                radius, 16, 16, to_ffi_color(color));
+        }
+    }
+
+    /// Cilindro
+    pub fn draw_cylinder_3d(&mut self, pos: (f32,f32,f32), rt: f32, rb: f32, h: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCylinder(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                rt, rb, h, 16, to_ffi_color(color));
+        }
+    }
+
+    /// Cilindro wireframe
+    pub fn draw_cylinder_wires_3d(&mut self, pos: (f32,f32,f32), rt: f32, rb: f32, h: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCylinderWires(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                rt, rb, h, 16, to_ffi_color(color));
+        }
+    }
+
+    /// Plano 3D (en plano XZ)
+    pub fn draw_plane_3d(&mut self, center: (f32,f32,f32), size: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawPlane(
+                raylib::ffi::Vector3 { x: center.0, y: center.1, z: center.2 },
+                raylib::ffi::Vector2 { x: size, y: size },
+                to_ffi_color(color));
+        }
+    }
+
+    /// Grid 3D (suelo de referencia)
+    pub fn draw_grid_3d(&mut self, slices: i32, spacing: f32) {
+        unsafe { raylib::ffi::DrawGrid(slices, spacing) };
+    }
+
+    /// Punto 3D
+    pub fn draw_point_3d(&mut self, pos: (f32,f32,f32), color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawPoint3D(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                to_ffi_color(color));
+        }
+    }
+
+    /// Línea 3D
+    pub fn draw_line_3d(&mut self, start: (f32,f32,f32), end: (f32,f32,f32), color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawLine3D(
+                raylib::ffi::Vector3 { x: start.0, y: start.1, z: start.2 },
+                raylib::ffi::Vector3 { x: end.0, y: end.1, z: end.2 },
+                to_ffi_color(color));
+        }
+    }
+
+    /// Triángulo 3D
+    pub fn draw_triangle_3d(&mut self, p1: (f32,f32,f32), p2: (f32,f32,f32), p3: (f32,f32,f32), color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawTriangle3D(
+                raylib::ffi::Vector3 { x: p1.0, y: p1.1, z: p1.2 },
+                raylib::ffi::Vector3 { x: p2.0, y: p2.1, z: p2.2 },
+                raylib::ffi::Vector3 { x: p3.0, y: p3.1, z: p3.2 },
+                to_ffi_color(color));
+        }
+    }
+
+    /// Bounding box
+    pub fn draw_bounding_box_3d(&mut self, min: (f32,f32,f32), max: (f32,f32,f32), color: ColorRydit) {
+        let bbox = raylib::ffi::BoundingBox {
+            min: raylib::ffi::Vector3 { x: min.0, y: min.1, z: min.2 },
+            max: raylib::ffi::Vector3 { x: max.0, y: max.1, z: max.2 },
+        };
+        unsafe { raylib::ffi::DrawBoundingBox(bbox, to_ffi_color(color)) };
+    }
+
+    /// Ejes XYZ debug (rojo=X, verde=Y, azul=Z)
+    pub fn draw_axes_gizmo(&mut self, length: f32) {
+        self.draw_line_3d((0.0, 0.0, 0.0), (length, 0.0, 0.0), ColorRydit::Rojo);
+        self.draw_line_3d((0.0, 0.0, 0.0), (0.0, length, 0.0), ColorRydit::Verde);
+        self.draw_line_3d((0.0, 0.0, 0.0), (0.0, 0.0, length), ColorRydit::Azul);
+    }
+
+    /// Limpiar fondo
+    pub fn clear_3d(&mut self, color: ColorRydit) {
+        unsafe { raylib::ffi::ClearBackground(to_ffi_color(color)) };
+    }
+
+    // ========================================================================
+    // TEXTO 3D — Letras en coordenadas del mundo (billboard text)
+    // ========================================================================
+
+    /// Dibujar texto en coordenadas 3D (proyección perspectiva 3D→2D).
+    /// Equivalente a raylib DrawText3D.
+    pub fn draw_text_3d(&mut self, pos: (f32,f32,f32), text: &str, size: f32, color: ColorRydit) {
+        let world = raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 };
+        let cam_ffi = self._camera_to_ffi();
+        let screen = unsafe { raylib::ffi::GetWorldToScreen(world, cam_ffi) };
+
+        if screen.x > -500.0 && screen.x < 2500.0 && screen.y > -500.0 && screen.y < 2500.0 {
+            let c = to_ffi_color(color);
+            let ct = std::ffi::CString::new(text).unwrap_or_default();
+            unsafe {
+                raylib::ffi::DrawTextEx(
+                    raylib::ffi::GetFontDefault(),
+                    ct.as_ptr(),
+                    screen,
+                    size, 1.0, c);
+            }
+        }
+    }
+
+    /// Texto 3D con fondo (mejor legibilidad)
+    pub fn draw_text_3d_with_bg(&mut self, pos: (f32,f32,f32), text: &str, size: f32, fg: ColorRydit, bg: ColorRydit) {
+        let world = raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 };
+        let cam_ffi = self._camera_to_ffi();
+        let screen = unsafe { raylib::ffi::GetWorldToScreen(world, cam_ffi) };
+
+        if screen.x > -500.0 && screen.x < 2500.0 && screen.y > -500.0 && screen.y < 2500.0 {
+            let tw = text.len() as f32 * size * 0.6;
+            unsafe {
+                raylib::ffi::DrawRectangle(
+                    screen.x as i32 - 4, (screen.y - 4.0) as i32,
+                    (tw + 8.0) as i32, (size + 8.0) as i32, to_ffi_color(bg));
+            }
+            let ct = std::ffi::CString::new(text).unwrap_or_default();
+            unsafe {
+                raylib::ffi::DrawTextEx(
+                    raylib::ffi::GetFontDefault(),
+                    ct.as_ptr(),
+                    screen,
+                    size, 1.0, to_ffi_color(fg));
+            }
+        }
+    }
+
+    /// Convertir Camera3D a ffi::Camera para GetWorldToScreen
+    fn _camera_to_ffi(&self) -> raylib::ffi::Camera {
+        raylib::ffi::Camera {
+            position: raylib::ffi::Vector3 {
+                x: self._camera.position.x,
+                y: self._camera.position.y,
+                z: self._camera.position.z,
+            },
+            target: raylib::ffi::Vector3 {
+                x: self._camera.target.x,
+                y: self._camera.target.y,
+                z: self._camera.target.z,
+            },
+            up: raylib::ffi::Vector3 {
+                x: self._camera.up.x,
+                y: self._camera.up.y,
+                z: self._camera.up.z,
+            },
+            fovy: self._camera.fovy,
+            projection: raylib::ffi::CameraProjection::CAMERA_PERSPECTIVE as i32,
+        }
+    }
+
+    // ========================================================================
+    // FUNCIONES PARA MODELOS 3D
+    // ========================================================================
+
+    /// Dibujar modelo 3D en posición con escala
+    pub fn draw_model(&mut self, model: &Model3D, pos: (f32,f32,f32), scale: f32, tint: ColorRydit) {
+        let pos3 = raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 };
+        let tint_color = to_ffi_color(tint);
+        unsafe {
+            raylib::ffi::DrawModel(model.inner, pos3, scale, tint_color);
+        }
+    }
+
+    /// Dibujar modelo 3D con rotación y escala por eje
+    pub fn draw_model_ex(&mut self, model: &Model3D, pos: (f32,f32,f32), rot_axis: (f32,f32,f32), rot_angle: f32, scale: (f32,f32,f32), tint: ColorRydit) {
+        let pos3 = raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 };
+        let rot_axis3 = raylib::ffi::Vector3 { x: rot_axis.0, y: rot_axis.1, z: rot_axis.2 };
+        let scale3 = raylib::ffi::Vector3 { x: scale.0, y: scale.1, z: scale.2 };
+        let tint_color = to_ffi_color(tint);
+        unsafe {
+            raylib::ffi::DrawModelEx(model.inner, pos3, rot_axis3, rot_angle, scale3, tint_color);
+        }
+    }
+
+    /// Dibujar modelo 3D con rotación (escala uniforme)
+    pub fn draw_model_ex_uniform(&mut self, model: &Model3D, pos: (f32,f32,f32), rot_axis: (f32,f32,f32), rot_angle: f32, scale: f32, tint: ColorRydit) {
+        self.draw_model_ex(model, pos, rot_axis, rot_angle, (scale, scale, scale), tint);
+    }
+
+    // ========================================================================
+    // PRIMITIVAS EXTRA — cono, toroide, cápsula, pirámide
+    // ========================================================================
+
+    /// Dibujar cono 3D (usando cilindro con radio top = 0)
+    pub fn draw_cone_3d(&mut self, pos: (f32,f32,f32), radius: f32, h: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCylinder(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                0.0, radius, h, 16, to_ffi_color(color));
+        }
+    }
+
+    /// Dibujar cono wireframe
+    pub fn draw_cone_wires_3d(&mut self, pos: (f32,f32,f32), radius: f32, h: f32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCylinderWires(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                0.0, radius, h, 16, to_ffi_color(color));
+        }
+    }
+
+    /// Dibujar esfera sólida (alias)
+    pub fn draw_sphere_solid(&mut self, center: (f32,f32,f32), radius: f32, color: ColorRydit) {
+        self.draw_sphere_3d(center, radius, color);
+    }
+
+    /// Dibujar cilindro (alias con rayos configurables)
+    pub fn draw_cylinder_ex(&mut self, pos: (f32,f32,f32), rt: f32, rb: f32, h: f32, segments: i32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCylinder(
+                raylib::ffi::Vector3 { x: pos.0, y: pos.1, z: pos.2 },
+                rt, rb, h, segments, to_ffi_color(color));
+        }
+    }
+
+    /// Dibujar cápsula 3D
+    pub fn draw_capsule_3d(&mut self, start: (f32,f32,f32), end: (f32,f32,f32), radius: f32, segments: i32, rings: i32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCapsule(
+                raylib::ffi::Vector3 { x: start.0, y: start.1, z: start.2 },
+                raylib::ffi::Vector3 { x: end.0, y: end.1, z: end.2 },
+                radius, segments, rings, to_ffi_color(color));
+        }
+    }
+
+    /// Dibujar cápsula wireframe
+    pub fn draw_capsule_wires_3d(&mut self, start: (f32,f32,f32), end: (f32,f32,f32), radius: f32, segments: i32, rings: i32, color: ColorRydit) {
+        unsafe {
+            raylib::ffi::DrawCapsuleWires(
+                raylib::ffi::Vector3 { x: start.0, y: start.1, z: start.2 },
+                raylib::ffi::Vector3 { x: end.0, y: end.1, z: end.2 },
+                radius, segments, rings, to_ffi_color(color));
+        }
+    }
+
+    // ========================================================================
+    // SKYBOX — Cielo procedural
+    // ========================================================================
+
+    /// Dibujar skybox procedural (esfera gigante con gradiente)
+    ///
+    /// Colores: top_color (arriba) → bottom_color (abajo)
+    /// radius: radio de la esfera cielo (típicamente 500-1000)
+    pub fn draw_skybox(&mut self, top_color: ColorRydit, bottom_color: ColorRydit, radius: f32) {
+        // Dibujar esfera gigante como skybox
+        // Simular gradiente con anillos de color interpolado
+        let tc = top_color.to_color();
+        let bc = bottom_color.to_color();
+        let steps = 12;
+        for i in 0..steps {
+            let t = i as f32 / steps as f32;
+            let y = (t - 0.5) * radius * 2.0;
+            let ring_radius = (radius * radius - y * y).sqrt();
+            if ring_radius > 0.0 {
+                let r = (tc.r as f32 * (1.0 - t) + bc.r as f32 * t) as u8;
+                let g = (tc.g as f32 * (1.0 - t) + bc.g as f32 * t) as u8;
+                let b = (tc.b as f32 * (1.0 - t) + bc.b as f32 * t) as u8;
+                let color = raylib::ffi::Color { r, g, b, a: 255 };
+
+                // Ring como cilindro muy alto
+                unsafe {
+                    raylib::ffi::DrawCylinder(
+                        raylib::ffi::Vector3 { x: 0.0, y, z: 0.0 },
+                        ring_radius, ring_radius,
+                        radius * 2.0 / steps as f32, 32,
+                        color);
+                }
+            }
+        }
+    }
+
+    /// Skybox preset: día (azul → navy)
+    pub fn draw_skybox_day(&mut self) {
+        self.draw_skybox(ColorRydit::Azul, ColorRydit::AzulOscuro, 500.0);
+    }
+
+    /// Skybox preset: atardecer (naranja → vino)
+    pub fn draw_skybox_sunset(&mut self) {
+        self.draw_skybox(ColorRydit::Naranja, ColorRydit::Vino, 500.0);
+    }
+
+    /// Skybox preset: noche (negro → azul oscuro)
+    pub fn draw_skybox_night(&mut self) {
+        self.draw_skybox(ColorRydit::Negro, ColorRydit::AzulOscuro, 500.0);
+    }
+
+    // ========================================================================
+    // ILUMINACIÓN 3D BÁSICA
+    // ========================================================================
+
+    /// Configurar luz ambiental para la escena 3D
+    /// (raylib FFI no expone SetAmbientColor directamente, reservado para shaders)
+    pub fn set_ambient_light(&mut self, _color: ColorRydit) {
+        // Reservado para implementación con shaders personalizados
+        // raylib 5.0+ no expone SetAmbientColor en FFI directo
+    }
+
+    /// Configurar luz direccional para la escena 3D
+    pub fn set_directional_light(&mut self, _color: ColorRydit, _direction: (f32,f32,f32)) {
+        // Reservado para implementación con shaders personalizados
+    }
+}
+
+// ============================================================================
+// MESH — Geometría procedural (alta/media/baja poligonal)
+// ============================================================================
+
+/// Mesh procedural envuelto
+pub struct Mesh3D {
+    inner: raylib::ffi::Mesh,
+}
+
+impl Mesh3D {
+    /// Generar cubo con raylib (nivel de detalle: 1-10)
+    pub fn cube(detail: u32) -> Self {
+        let d = detail.clamp(1, 10) as i32;
+        let mesh = unsafe { raylib::ffi::GenMeshCube(1.0, 1.0, 1.0) };
+        let _ = d; // reserve for future subdivision
+        Self { inner: mesh }
+    }
+
+    /// Generar esfera
+    pub fn sphere(radius: f32, rings: u32, slices: u32) -> Self {
+        let mesh = unsafe { raylib::ffi::GenMeshSphere(radius, rings as i32, slices as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar cilindro
+    pub fn cylinder(radius: f32, h: f32, slices: u32) -> Self {
+        let mesh = unsafe { raylib::ffi::GenMeshCylinder(radius, h, slices as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar plano
+    pub fn plane(w: f32, h: f32, res_w: u32, res_h: u32) -> Self {
+        let mesh = unsafe { raylib::ffi::GenMeshPlane(w, h, res_w as i32, res_h as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar cono
+    pub fn cone(radius: f32, h: f32, slices: u32) -> Self {
+        let mesh = unsafe { raylib::ffi::GenMeshCone(radius, h, slices as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar toroide (dona)
+    pub fn torus(radius: f32, size: f32, rad_seg: u32, sides: u32) -> Self {
+        let mesh = unsafe { raylib::ffi::GenMeshTorus(radius, size, rad_seg as i32, sides as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar cápsula (cilindro + semiesferas como fallback)
+    pub fn capsule(radius: f32, h: f32, slices: u32, rings: u32) -> Self {
+        // GenMeshCapsule no existe en raylib-sys bindings — usar cilindro como fallback
+        let _ = rings;
+        let mesh = unsafe { raylib::ffi::GenMeshCylinder(radius, h, slices as i32) };
+        Self { inner: mesh }
+    }
+
+    /// Generar pirámide (base cuadrada con cilindro de 4 segmentos como fallback)
+    pub fn pyramid(base: f32, h: f32) -> Self {
+        // GenMeshPyramid no existe en bindings — usar cilindro como fallback
+        let mesh = unsafe { raylib::ffi::GenMeshCylinder(base, base * 0.1, 4) };
+        Self { inner: mesh }
+    }
+
+    /// Generar altura map (terreno desde heightmap)
+    pub fn heightmap(image_path: &str, size: (f32,f32,f32)) -> Self {
+        use std::ffi::CString;
+        let c_path = CString::new(image_path).unwrap_or_default();
+        let img = unsafe { raylib::ffi::LoadImage(c_path.as_ptr()) };
+        let mesh = unsafe { raylib::ffi::GenMeshHeightmap(img, raylib::ffi::Vector3 { x: size.0, y: size.1, z: size.2 }) };
+        unsafe { raylib::ffi::UnloadImage(img) };
+        Self { inner: mesh }
+    }
+
+    /// Generar cubo con textura (para skybox face)
+    pub fn cube_textured(_size: f32) -> Self {
+        Self::cube(1) // placeholder — texturado via Material
+    }
+
+    /// Upload mesh to GPU
+    pub fn upload_gpu(&mut self) {
+        unsafe { raylib::ffi::UploadMesh(&mut self.inner, false) };
+    }
+
+    /// Dibujar mesh con posición, escala y color
+    pub fn draw(&self, pos: (f32,f32,f32), scale: f32, tint: ColorRydit) {
+        let transform = raylib::ffi::Matrix {
+            m0: scale, m4: 0.0, m8: 0.0, m12: pos.0,
+            m1: 0.0, m5: scale, m9: 0.0, m13: pos.1,
+            m2: 0.0, m6: 0.0, m10: scale, m14: pos.2,
+            m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0,
+        };
+        let c = to_ffi_color(tint);
+        unsafe {
+            let mat = raylib::ffi::LoadMaterialDefault();
+            // material.maps is *mut MaterialMap — set color via pointer
+            if !mat.maps.is_null() {
+                (*mat.maps).color = c;
+            }
+            raylib::ffi::DrawMesh(self.inner, mat, transform);
+            raylib::ffi::UnloadMaterial(mat);
+        }
+    }
+}
+
+impl Drop for Mesh3D {
+    fn drop(&mut self) {
+        unsafe { raylib::ffi::UnloadMesh(self.inner) };
+    }
+}
+
+// ========================================================================
+// SKELETON / BONES — Sistema de huesos para animación
+// ========================================================================
+
+/// Hueso individual en un esqueleto
+#[derive(Debug, Clone)]
+pub struct Bone3D {
+    pub name: String,
+    pub parent: Option<usize>,
+    pub position: (f32,f32,f32),
+    pub rotation: (f32,f32,f32),
+    pub scale: (f32,f32,f32),
+    pub length: f32,
+}
+
+impl Bone3D {
+    pub fn new(name: &str, pos: (f32,f32,f32), len: f32) -> Self {
+        Self {
+            name: name.into(),
+            parent: None,
+            position: pos,
+            rotation: (0.0, 0.0, 0.0),
+            scale: (1.0, 1.0, 1.0),
+            length: len,
+        }
+    }
+    pub fn with_parent(mut self, parent: usize) -> Self {
+        self.parent = Some(parent); self
+    }
+}
+
+/// Esqueleto 3D completo
+#[derive(Debug, Clone)]
+pub struct Skeleton3D {
+    pub bones: Vec<Bone3D>,
+    pub root: usize,
+}
+
+impl Skeleton3D {
+    pub fn new(bones: Vec<Bone3D>, root: usize) -> Self {
+        Self { bones, root }
+    }
+
+    /// Esqueleto humanoide básico (22 bones)
+    pub fn humanoid() -> Self {
+        let mut bones = Vec::new();
+        bones.push(Bone3D::new("Hips", (0.0, 1.0, 0.0), 0.2));
+        let hips = bones.len()-1;
+        bones.push(Bone3D::new("Spine", (0.0, 1.3, 0.0), 0.3).with_parent(hips));
+        let spine = bones.len()-1;
+        bones.push(Bone3D::new("Chest", (0.0, 1.6, 0.0), 0.3).with_parent(spine));
+        let chest = bones.len()-1;
+        bones.push(Bone3D::new("UpperChest", (0.0, 1.9, 0.0), 0.3).with_parent(chest));
+        let uc = bones.len()-1;
+        bones.push(Bone3D::new("Neck", (0.0, 2.2, 0.0), 0.15).with_parent(uc));
+        let neck = bones.len()-1;
+        bones.push(Bone3D::new("Head", (0.0, 2.4, 0.0), 0.3).with_parent(neck));
+        // Left arm
+        bones.push(Bone3D::new("LeftShoulder", (-0.2, 1.9, 0.0), 0.1).with_parent(uc));
+        bones.push(Bone3D::new("LeftUpperArm", (-0.4, 1.8, 0.0), 0.3).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("LeftLowerArm", (-0.6, 1.5, 0.0), 0.3).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("LeftHand", (-0.7, 1.2, 0.0), 0.15).with_parent(bones.len()-1));
+        // Right arm
+        bones.push(Bone3D::new("RightShoulder", (0.2, 1.9, 0.0), 0.1).with_parent(uc));
+        bones.push(Bone3D::new("RightUpperArm", (0.4, 1.8, 0.0), 0.3).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("RightLowerArm", (0.6, 1.5, 0.0), 0.3).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("RightHand", (0.7, 1.2, 0.0), 0.15).with_parent(bones.len()-1));
+        // Left leg
+        bones.push(Bone3D::new("LeftUpperLeg", (-0.15, 0.9, 0.0), 0.4).with_parent(hips));
+        bones.push(Bone3D::new("LeftLowerLeg", (-0.15, 0.5, 0.0), 0.4).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("LeftFoot", (-0.15, 0.1, 0.05), 0.2).with_parent(bones.len()-1));
+        // Right leg
+        bones.push(Bone3D::new("RightUpperLeg", (0.15, 0.9, 0.0), 0.4).with_parent(hips));
+        bones.push(Bone3D::new("RightLowerLeg", (0.15, 0.5, 0.0), 0.4).with_parent(bones.len()-1));
+        bones.push(Bone3D::new("RightFoot", (0.15, 0.1, 0.05), 0.2).with_parent(bones.len()-1));
+        Self::new(bones, 0)
+    }
+
+    /// Dibujar esqueleto como líneas + esferas
+    pub fn draw(&self, h3d: &mut DrawHandle3D, bone_c: ColorRydit, joint_c: ColorRydit) {
+        for bone in &self.bones {
+            if let Some(pi) = bone.parent {
+                let parent = &self.bones[pi];
+                h3d.draw_line_3d(parent.position, bone.position, bone_c);
+            }
+            h3d.draw_sphere_3d(bone.position, bone.length * 0.5, joint_c);
+        }
+    }
+}
+
+impl<'a> Drop for DrawHandle3D<'a> {
+    fn drop(&mut self) {
+        unsafe { raylib::ffi::EndMode3D() };
+    }
+}
+
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_camera3d_builder_perspective() {
+        let c = Camera3DBuilder::new()
+            .position(Vector3::new(5.0, 5.0, 5.0))
+            .target(Vector3::zero())
+            .fovy(60.0)
+            .perspective();
+        assert_eq!(c.position.x, 5.0);
+        assert_eq!(c.fovy, 60.0);
+    }
+
+    #[test]
+    fn test_camera3d_builder_orthographic() {
+        let c = Camera3DBuilder::default().orthographic();
+        assert_eq!(c.position.x, 10.0);
+    }
+
+    #[test]
+    fn test_model3d_not_loaded() {
+        assert!(!Model3D { inner: unsafe { std::mem::zeroed() }, loaded: false }.is_loaded());
+    }
+
+    // --- OrbitCamera3D ---
+
+    #[test]
+    fn test_orbit_camera_new() {
+        let cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.0);
+        assert_eq!(cam.target.x, 0.0);
+        assert_eq!(cam.distance, 10.0);
+        assert_eq!(cam.yaw, 0.0);
+        assert_eq!(cam.pitch, 0.0);
+    }
+
+    #[test]
+    fn test_orbit_camera_from_position() {
+        let cam = OrbitCamera3D::from_position(Vector3::new(5.0, 5.0, 5.0), Vector3::zero());
+        assert!(cam.distance > 8.0);
+        assert!(cam.distance < 9.0);
+    }
+
+    #[test]
+    fn test_orbit_camera_update() {
+        let mut cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.0);
+        cam.update(10.0, 0.0, 0.0, true);
+        assert!(cam.yaw > 0.0);
+
+        cam.update(0.0, 10.0, 0.0, true);
+        assert!(cam.pitch < 0.0);
+    }
+
+    #[test]
+    fn test_orbit_camera_clamp_pitch() {
+        let mut cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.0);
+        cam.update(0.0, 1000.0, 0.0, true);
+        assert!(cam.pitch >= cam.min_pitch);
+        assert!(cam.pitch <= cam.max_pitch);
+    }
+
+    #[test]
+    fn test_orbit_camera_zoom() {
+        let mut cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.0);
+        cam.update(0.0, 0.0, 5.0, false);
+        assert!(cam.distance < 10.0);
+
+        cam.update(0.0, 0.0, -10.0, false);
+        assert!(cam.distance >= cam.min_distance);
+    }
+
+    #[test]
+    fn test_orbit_camera_to_camera() {
+        let cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.3); // pitch > 0
+        let c = cam.to_camera();
+        assert!(c.position.y > 0.0);
+    }
+
+    #[test]
+    fn test_orbit_camera_reset() {
+        let mut cam = OrbitCamera3D::new(Vector3::zero(), 10.0, 0.0, 0.0);
+        cam.update(1.0, 1.0, 1.0, true);
+        cam.reset(Vector3::new(1.0, 2.0, 3.0), 5.0, 0.5, 0.3);
+        assert_eq!(cam.target.x, 1.0);
+        assert_eq!(cam.distance, 5.0);
+        assert_eq!(cam.yaw, 0.5);
+        assert_eq!(cam.pitch, 0.3);
+    }
+
+    // --- FpsCamera3D ---
+
+    #[test]
+    fn test_fps_camera_new() {
+        let cam = FpsCamera3D::new(Vector3::new(0.0, 2.0, 0.0), 0.0, 0.0);
+        assert_eq!(cam.position.y, 2.0);
+        assert_eq!(cam.yaw, 0.0);
+        assert_eq!(cam.pitch, 0.0);
+    }
+
+    #[test]
+    fn test_fps_camera_from_position() {
+        let cam = FpsCamera3D::from_position(Vector3::new(5.0, 3.0, 5.0));
+        assert_eq!(cam.position.x, 5.0);
+        assert_eq!(cam.speed, 5.0);
+    }
+
+    #[test]
+    fn test_fps_camera_move_forward() {
+        let mut cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        cam.update(0.0, 0.0, true, false, false, false, 1.0);
+        assert!(cam.position.z < 0.0); // forward is -Z
+    }
+
+    #[test]
+    fn test_fps_camera_move_right() {
+        let mut cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        cam.update(0.0, 0.0, false, false, false, true, 1.0);
+        assert!(cam.position.x > 0.0);
+    }
+
+    #[test]
+    fn test_fps_camera_look() {
+        let mut cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        cam.update(100.0, 0.0, false, false, false, false, 1.0);
+        assert!(cam.yaw > 0.0);
+
+        cam.update(0.0, 100.0, false, false, false, false, 1.0);
+        assert!(cam.pitch < 0.0);
+    }
+
+    #[test]
+    fn test_fps_camera_clamp_pitch() {
+        let mut cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        for _ in 0..1000 {
+            cam.update(0.0, 10.0, false, false, false, false, 1.0);
+        }
+        assert!(cam.pitch >= cam.min_pitch);
+        assert!(cam.pitch <= cam.max_pitch);
+    }
+
+    #[test]
+    fn test_fps_camera_directions() {
+        let cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        let fwd = cam.forward();
+        let right = cam.right();
+        // Default: forward is -Z
+        assert!(fwd.z < 0.0);
+        // Right is +X
+        assert!(right.x > 0.0);
+    }
+
+    #[test]
+    fn test_fps_camera_settings() {
+        let mut cam = FpsCamera3D::from_position(Vector3::new(0.0, 0.0, 0.0));
+        cam.set_speed(10.0);
+        cam.set_sensitivity(0.01);
+        assert_eq!(cam.speed, 10.0);
+        assert_eq!(cam.sensitivity, 0.01);
+    }
+
+    #[test]
+    fn test_fps_camera_to_camera() {
+        let cam = FpsCamera3D::from_position(Vector3::new(0.0, 2.0, 0.0));
+        let c = cam.to_camera();
+        assert_eq!(c.position.y, 2.0);
+    }
+}

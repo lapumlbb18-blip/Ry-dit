@@ -1,0 +1,29 @@
+[package]
+name = "ry-gfx"
+version = "0.10.8"
+edition = "2021"
+description = "Ry Graphics Layer - SDL2 Backend + GPU Instancing + FSR 1.0 for Termux and low-end devices"
+license = "MIT"
+repository = "https://github.com/lapumlbb18-blip/Ry-dit"
+documentation = "https://docs.rs/ry-gfx"
+readme = "README.md"
+keywords = ["game-engine", "graphics", "sdl2", "gpu-instancing", "termux"]
+categories = ["game-engines", "rendering::engine"]
+
+[dependencies]
+ry-loader = { version = "0.8.2", path = "../ry-loader" }
+raylib = { version = "5.5.1", default-features = false, features = ["nobuild"] }
+gl = "0.14.0"
+sdl2 = { version = "0.37", features = ["image", "ttf", "mixer"] }
+v-shield = { version = "0.2", default-features = false, features = ["native"] }
+migui = { version = "0.4", path = "../migui", optional = true }
+events-ry = { path = "../events-ry" }
+serde = { version = "1.0", features = ["derive"], optional = true }
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[features]
+default = []
+migui = ["dep:migui"]
+serde = ["dep:serde"]

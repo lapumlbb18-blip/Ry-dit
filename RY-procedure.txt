@@ -1,0 +1,80 @@
+id: ry.proc.demo.gameloop.run
+module: demo_test_gameloop        # ligado a un crate concreto
+domain: demo                      # demo | core | gfx | script | physics | ...
+maturity: proven                  # candidate | established | proven
+trigger:
+  keywords: ["gameloop", "loop", "main loop", "frame"]
+  files: ["demo_test_gameloop.rs"]
+  intents: ["run", "debug", "modify"]
+steps:
+  - "cargo run --bin demo_test_gameloop --release"
+  - "observar FPS y logs de frame"
+  - "si parpadea, revisar libry_backend vs libry_gfx sync"
+preconditions:
+  - "libry_windows compilado"
+  - "assets en ./assets/"
+expected:
+  exit_code: 0
+  stdout_pattern: "frame_time_ms"
+failure_modes:
+  - error: "linker error libry_gfx"
+    cause: "versión de wgpu/backend desincronizada"
+    fix: "cargo update -p libry_gfx && cargo build"
+feedback:
+  helpful_count: 12
+  harmful_count: 1
+  last_used: "2026-09-16T10:22:00Z"
+
+
+Idea concreta: "RY-Procedures" (memoria procedimental para tu engine)
+
+En vez de inventar algo genérico, lo adaptamos a lo que ya tienes. La idea:
+
+2.1. Concepto
+
+Cada vez que un agente (o tú) hace una tarea en el proyecto —compilar, correr un demo, depurar un módulo, tocar el lexer, etc.— el sistema registra el procedimiento, lo etiqueta por módulo/dominio, y lo recupera después cuando una tarea similar aparece.
+
+A esto lo llamamos un RY-Procedure. Es un artefacto que vive en tu repo (o en tu vector DB) y que el agente consulta antes de actuar.
+
+
+Dominio del engine Ejemplos de procedimientos
+libry_core cómo añadir un nuevo tipo base, cómo registrar un sistema
+libry_gfx / libry3d_gfx cómo añadir un shader, cómo debug de postfx
+libry_script / libry_vm cómo añadir una nueva instrucción a la VM
+libry_physics cómo registrar un collider nuevo
+libry_editor cómo exponer un panel nuevo
+libry_art cómo añadir un pipeline de arte
+demos (demo_*) cómo correr, depurar y modificar cada demo
+rydit-rs cómo usarlo como editor/CLI
+
+Es decir: la memoria procedimental se mapea 1:1 con tu arquitectura modular. Eso la hace muy natural.
+
+2.4. Ciclo de vida (esto es lo importante)
+
+1. Candidate: el agente (o tú) hace algo nuevo → se guarda como procedimiento candidato.
+2. Established: se repite con éxito ≥ N veces → sube a "establecido".
+3. Proven: se usa con éxito en distintos contextos / demos → "probado".
+4. Harmful: si al usarlo falla repetidamente → se marca y se degrada o se elimina.
+
+Esto es exactamente el patrón maturity + helpfulCount/harmfulCount que mencionabas antes, pero aplicado a tus módulos reales.
+
+---
+
+3. Lo que necesito de ti cuando me pases los demos
+
+Para que la idea pase de "diseño" a "implementable en tu repo", cuando me pases el código de los demos, sería útil que incluyas (o me digas dónde está):
+
+1. El binario demo y su main (para saber punto de entrada).
+2. Qué módulos del engine usa (por ejemplo demo_war_spacio → libry_core + libry_gfx + libry_input).
+3. Cómo se ejecuta (cargo run, flags, assets necesarios).
+4. Qué es "éxito" para ese demo (¿se ve algo en pantalla? ¿escribe un log? ¿termina con exit 0?).
+5. Errores típicos que ya conoces (los "failure_modes").
+
+Con eso puedo:
+
+· Generar la tabla inicial de RY-Procedures para tus demos actuales.
+· Proponerte el esquema de almacenamiento (probablemente un procedures/ en el repo + un índice vectorial).
+· Diseñar el MCP server en Rust (usando rmcp) que exponga ry.procedures.search, ry.procedures.run, ry.procedures.record.
+
+
+
