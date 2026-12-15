@@ -9,6 +9,6 @@ keywords = ["input", "keymap", "gamepad", "ry-dit"]
 categories = ["game-engines", "parsing"]
 
 [dependencies]
-ry-config = { path = "../ry-config" }
+ry-config = { version = "0.1.0", path = "../ry-config" }
 
 [dev-dependencies]

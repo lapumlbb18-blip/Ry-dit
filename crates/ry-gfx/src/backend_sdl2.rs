@@ -179,13 +179,18 @@ impl Sdl2Backend {
                 println!("[SDL2-BACKEND]: SDL2_ttf inicializado");
 
                 const FONT_CANDIDATES: &[&str] = &[
+                    // Termux/Infinix primero: TTF reales en $PREFIX.
+                    "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+                    "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+                    // Android (Redmi Note 8).
                     "/system/fonts/Roboto-Regular.ttf",
                     "/system/fonts/DroidSans.ttf",
                     "/system/fonts/NotoSans-Regular.ttf",
-                    "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
-                    "/data/data/com.termux/files/usr/share/fonts/noto-sans/NotoSans-Regular.ttf",
+                    // Desktop Linux / Windows / macOS.
                     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                     "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                    "C:/Windows/Fonts/arial.ttf",
+                    "/Library/Fonts/Arial.ttf",
                 ];
 
                 for path in FONT_CANDIDATES {
