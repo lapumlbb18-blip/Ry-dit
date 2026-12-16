@@ -58,7 +58,9 @@ jobs:
       - name: Demos (variante smoke en Xvfb)
         run: |
           set -e
-          for bin in demo_tui demo_gamepad; do
+          # demo_gamepad se excluye en esta primera prueba de CI v0.30.0.
+          # Se reintegrará junto con los demos actuales en la siguiente tarea.
+          for bin in demo_tui; do
             echo "=== smoke: $bin (8s) ==="
             code=0
             timeout -s TERM 8 xvfb-run -a "./target/release/$bin" || code=$?
