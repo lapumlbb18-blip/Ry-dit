@@ -1,6 +1,6 @@
 [package]
 name = "ry-loader"
-version = "0.8.2"
+version = "0.8.3"
 edition = "2021"
 description = "Dynamic module loader for Ry - Hot reload and plugin system"
 license = "MIT"

@@ -1,6 +1,6 @@
 [package]
 name = "ry3d-gfx"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "3D graphics for Ry-Dit — Primitives, Camera3D, Models (GLTF/OBJ), Text 3D"
 license = "MIT"
@@ -12,6 +12,6 @@ keywords = ["3d", "graphics", "raylib", "gltf", "game-engine"]
 categories = ["game-development", "graphics", "rendering"]
 
 [dependencies]
-ry-gfx = { version = "0.10.8", path = "../ry-gfx" }
+ry-gfx = { version = "0.10.9", path = "../ry-gfx" }
 raylib = { version = "5.5.1", default-features = false, features = ["nobuild"] }
 

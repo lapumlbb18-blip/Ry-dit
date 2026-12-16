@@ -1,6 +1,6 @@
 [package]
 name = "ry-rs"
-version = "0.11.2"
+version = "0.11.3"
 edition = "2021"
 
 [lib]
@@ -10,26 +10,26 @@ path = "src/lib.rs"
 [dependencies]
 ry-core = { version = "0.8.2", path = "../ry-core" }
 ry-config = { version = "0.1.0", path = "../ry-config" } # 🆕 v0.14.0: Config parser
-ry-loader = { version = "0.8.2", path = "../ry-loader" }
-ry-tilemap = { version = "0.1.0", path = "../ry-tilemap" }
+ry-loader = { version = "0.8.3", path = "../ry-loader" }
+ry-tilemap = { version = "0.1.1", path = "../ry-tilemap" }
 ry-science = { version = "0.7.34", path = "../ry-science" }
 ry-physics = { version = "0.7.34", path = "../ry-physics" }
 ry-anim = { version = "0.12.0", path = "../ry-anim" }
 events-ry = { version = "0.1.0", path = "../events-ry" } # 🆕 v0.13.0: Input unificado + TextInput + Shell
 # 🗑️ ry-ecs eliminado v0.13.1
-ry-vm = { version = "0.1.0", path = "../ry-vm" } # 🆕 v0.11.2: Bytecode VM
-lizer = { version = "0.11.2", path = "../lizer" } # Wrapper backward compat
-ry-lexer = { version = "0.1.0", path = "../ry-lexer" } # 🆕 v0.11.2
-ry-parser = { version = "0.1.0", path = "../ry-parser" } # 🆕 v0.11.2
+ry-vm = { version = "0.1.1", path = "../ry-vm" } # 🆕 v0.11.2: Bytecode VM
+lizer = { version = "0.11.3", path = "../lizer" } # Wrapper backward compat
+ry-lexer = { version = "0.1.1", path = "../ry-lexer" } # 🆕 v0.11.2
+ry-parser = { version = "0.1.1", path = "../ry-parser" } # 🆕 v0.11.2
 v-shield = { version = "0.2.0", path = "../v-shield" }
 blast-core = { version = "0.1.0", path = "../blast-core" }
-ry-gfx = { version = "0.10.8", path = "../ry-gfx", features = ["migui"] }
-ry3d-gfx = { version = "0.1.0", path = "../ry3d-gfx" }
-migui = { version = "0.4.1", path = "../migui", features = ["sdl2"] }
+ry-gfx = { version = "0.10.9", path = "../ry-gfx", features = ["migui"] }
+ry3d-gfx = { version = "0.1.1", path = "../ry3d-gfx" }
+migui = { version = "0.4.2", path = "../migui", features = ["sdl2"] }
 ry-stream = { version = "0.2.0", path = "../ry-stream" } # 🆕 v0.11.2: LAN streaming
 ry-input = { version = "0.1.0", path = "../ry-input" } # 🆕 v0.19.0: Input map configurable
-rybot = { version = "0.1.0", path = "../rybot" } # 🆕 v0.19.0: Motor central
-ry-art = { version = "0.1.0", path = "../ry-art" }
+rybot = { version = "0.1.1", path = "../rybot" } # 🆕 v0.19.0: Motor central
+ry-art = { version = "0.1.1", path = "../ry-art" }
 # rybot usa migui+sdl2, raylib nobuild — conflicto de linker en Android
 # demo_rybot_gui se habilita cuando se resuelva el linking
 raylib = { version = "5.5.1", default-features = false, features = ["nobuild"] }

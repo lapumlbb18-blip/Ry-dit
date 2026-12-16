@@ -1,6 +1,6 @@
 [package]
 name = "ry-script"
-version = "0.8.2"
+version = "0.8.3"
 edition = "2021"
 description = "Ry Script Modules - Load .rydit scripts as dynamic modules"
 license = "MIT"

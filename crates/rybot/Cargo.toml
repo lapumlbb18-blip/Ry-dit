@@ -1,6 +1,6 @@
 [package]
 name = "rybot"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Motor central de Ry-Dit — orquesta crates, gestiona escenas, input, físicas, animación, audio, red"
 license = "MIT"
@@ -15,9 +15,9 @@ ry-input = { version = "0.1.0", path = "../ry-input" }
 ry-physics = { version = "0.7.34", path = "../ry-physics" }
 ry-anim = { version = "0.12.0", path = "../ry-anim" }
 ry-science = { version = "0.7.34", path = "../ry-science" }
-migui = { version = "0.4.1", path = "../migui" }
-ry3d-gfx = { version = "0.1.0", path = "../ry3d-gfx" }
-ry-gfx = { version = "0.10.8", path = "../ry-gfx" }
+migui = { version = "0.4.2", path = "../migui" }
+ry3d-gfx = { version = "0.1.1", path = "../ry3d-gfx" }
+ry-gfx = { version = "0.10.9", path = "../ry-gfx" }
 ry-stream = { version = "0.2.0", path = "../ry-stream" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

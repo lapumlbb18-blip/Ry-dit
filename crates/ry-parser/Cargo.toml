@@ -1,6 +1,6 @@
 [package]
 name = "ry-parser"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Parser with error recovery for Ry"
 license = "MIT"
@@ -9,7 +9,7 @@ keywords = ["parser", "compiler", "ry", "game-engine", "error-recovery"]
 categories = ["compilers", "game-engines", "parsing"]
 
 [dependencies]
-ry-lexer = { path = "../ry-lexer", version = "0.1.0" }
+ry-lexer = { path = "../ry-lexer", version = "0.1.1" }
 
 [dev-dependencies]
 # Tests no requieren dependencias adicionales

@@ -846,7 +846,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lizer"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "ry-lexer",
  "ry-parser",
@@ -885,7 +885,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "migui"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "ab_glyph",
  "image",
@@ -1078,7 +1078,7 @@ dependencies = [
 
 [[package]]
 name = "postfx-ry"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gl",
  "ry-gfx",
@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "ry-art"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ry-gfx",
  "ry-science",
@@ -1489,7 +1489,7 @@ dependencies = [
 
 [[package]]
 name = "ry-backend"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gl",
  "raylib",
@@ -1510,7 +1510,7 @@ dependencies = [
 
 [[package]]
 name = "ry-editor"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blast-core",
  "migui",
@@ -1524,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "ry-gfx"
-version = "0.10.8"
+version = "0.10.9"
 dependencies = [
  "events-ry",
  "gl",
@@ -1550,11 +1550,11 @@ dependencies = [
 
 [[package]]
 name = "ry-lexer"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "ry-loader"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "libloading",
  "ry-core",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "ry-parser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ry-lexer",
 ]
@@ -1580,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "ry-rs"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "blast-core",
  "csv",
@@ -1627,7 +1627,7 @@ dependencies = [
 
 [[package]]
 name = "ry-script"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "ry-core",
  "serde_json",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "ry-tilemap"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ry-gfx",
  "ry-loader",
@@ -1654,14 +1654,14 @@ dependencies = [
 
 [[package]]
 name = "ry-vm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ry-parser",
 ]
 
 [[package]]
 name = "ry-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "raylib",
  "ry-gfx",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "ry3d-gfx"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "raylib",
  "ry-gfx",
@@ -1679,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "rybot"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "migui",
  "ry-anim",
