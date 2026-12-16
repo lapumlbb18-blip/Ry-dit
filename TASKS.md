@@ -15,7 +15,7 @@
 | CI / GitHub Actions | Ry-Dit **ya compila en Linux, Windows y macOS**. El foco ya no es `cargo test` del workspace (eso fue contraproducente para compilar demos por plataforma), sino que **cada demo compile y corra** en el target correspondiente. |
 | Fuentes TTF | Disponibles en `/data/data/com.termux/files/usr/share/fonts/TTF/` (DejaVu) y `/system/fonts/` (DroidSans/Roboto/Noto). Resolver actualizado en `ry-gfx::backend_sdl2` (backend usado por los demos), `migui::font_native` y `ry-backend::sdl2_core`; verificado: `Fuente cargada: .../usr/share/fonts/TTF/DejaVuSans.ttf`. ✅ |
 | Wine | `wine-stable` instalado en Termux; se probará un demo `.exe` después de la paridad SDL2. |
-| Git en este árbol | Inicializado localmente con `origin` apuntando a `github.com/lapumlbb18-blip/Ry-dit`. `push` requiere autenticación (gh/cargo token no configurados) y decidir qué hacer con el historial remoto ya existente. 🟡 |
+| Git en este árbol | Inicializado con 2 commits locales; `origin` en SSH (`git@github.com:lapumlbb18-blip/Ry-dit.git`). Generada llave ed25519 `~/.ssh/id_ed25519` en este Infinix; falta agregar la pública a GitHub. Push previsto a rama nueva `infinix-v0.30` (no force sobre `main`). 🟡 |
 | 3D | `ry3d-gfx` funciona sobre SDL2 dentro de `RenderTexture2D`; fuera de FBO siguen ligados a `rcore` `GetWorldToScreen`/`DrawModel`. |
 
 ---
@@ -43,7 +43,7 @@
 - [x] Verificar demos refrescados en offscreen con `RYDIT_DEMO_FRAMES` (transiciones=1/341498 px; efectos Neon Glow=480000 px). Queda Termux-X11.
 
 ### Distribución y repositorio
-- [x] Inicializar git en este árbol (Infinix), configurar `origin` y hacer `git commit`. `git push origin main` bloqueado: sin credenciales (`gh auth status` → not logged in) y el remoto ya tiene historial (`3e3f74f`), por lo que hace falta decidir autorización y estrategia (branch/merge vs force).
+- [x] Inicializar git en este árbol (Infinix), configurar `origin` en SSH y hacer 2 commits locales. Pendiente: agregar la llave pública a GitHub y ejecutar `git push -u origin infinix-v0.30` (rama nueva, sin force sobre `main` en `3e3f74f`).
 - [ ] Preparar publicación en **crates.io**. `cargo publish --dry-run` ya pasa para `ry-config@0.1.0` y `ry-input@0.1.0`; `events-ry@0.1.0` y `ry-gfx@0.10.8` esperan a que esas dependencias estén publicadas (agregados `version` a los path-deps). Falta `cargo login` y publicar en orden: ry-config → ry-input → events-ry → ry-gfx → ry-rs.
 - [ ] Ejecutar un demo `.exe` con `wine-stable` y documentar diferencias de SDL2/audio.
 

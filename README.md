@@ -1,38 +1,57 @@
-# 🛡️ Ry-Dit: Motor de Desarrollo Híbrido (v0.26.0)
+# 🛡️ Ry-Dit: Motor de Desarrollo Híbrido (v0.30.0)
 
 **Ry-Dit** es un motor de desarrollo universal diseñado para la máxima modularidad y portabilidad. Su arquitectura de **Ensamblador Maestro** permite orquestar subsistemas independientes (física, partículas, animación) bajo un núcleo híbrido que combina la gestión de sistema de **SDL2** con la potencia visual de **RLGL**.
 
-## 🚀 Hito Alcanzado: Audio + Render + Input Completo (v0.26.0)
-Esta versión consolida el audio procedural vía SDL2_mixer + PulseAudio, renderizado estable sin parpadeo, y input completo con ventana de gracia para Termux-X11.
+## 🚀 Estado actual: v0.30.0 (núcleo multiplataforma)
 
-### ✅ Logros Clave (Sesión 2026-08-31)
-- **Audio Procedural 8-bit**: Sistema de audio procedural con tonosShoot, explosion, ambient loop. Generación de WAV en memoria para SFX.
-- **PulseAudio Integrado**: `ensure_pulseaudio()` inicia PulseAudio al arrancar el demo (patrón Chrome/Firefox en Termux-X11). FFI crudo directo para SDL2_mixer.
-- **Fix Parpadeo de Pantalla**: `rlDrawRenderBatchActive()` en `shim.rs::present()` antes de `gl_swap_window()`.
-- **Fix WASD/Input**: `InputManager::is_key_down()` consulta `input_state` interno. Ventana de gracia 150ms para teclado Android.
-- **Fix Mapeo Teclado Completo**: WASD + flechas + Shift/Ctrl/Alt + NumPad + teclas comunes.
-- **Demo `demo_war_spacio_v2`**: Galaga con audio procedural, enemigos arriba, jugador abajo, ventana de gracia.
-- **Demo `demo_input_gracia`**: Test de validación de input WASD con ventana de gracia.
+- **Compila en Linux, Windows y macOS** (CI GitHub Actions).
+- **Gameloop unificado**: `rydit-rs`, editor y demos sobre `SDL2 + RLGL + events-ry`.
+- **Audio procedural**: `SDL2_mixer` + WAV en memoria + `ensure_pulseaudio()` en Termux.
+- **Input robusto**: ventana de gracia 150 ms para teclado Android sin `KeyRepeat`.
+- **Assets reales**: carga PNG con `Assets::load_texture_from_path` y dibujo con `DrawTexturePro`.
+- **3D funcional**: `ry3d-gfx` sobre SDL2 dentro de `RenderTexture2D`/FBO (validado en binario/editor).
 
-### 🏗️ Arquitectura de Ensamblado
-1.  **Núcleo (Ry-Core)**: Define el trait `RyditModule` y el registro de orquestación.
-2.  **Módulos (Physics, Particles, Audio)**: Subsistemas independientes con ciclo de vida.
-3.  **Ensambladores (Executor, Editor)**: Entidades que consumen el registro para dar vida a la aplicación.
+### ✅ Demos refrescados (metodología actual)
+- `demo_cañon_sprite` — carga de 3 PNG reales (`visha/`) + self-check.
+- `demo_cañon_sprite_full` — jugable: sprites + audio procedural + gracia 150 ms.
+- `demo_transitions` — parte `ry_gfx::transitions` (19 transiciones) sobre rlgl.
+- `demo_effects` — parte `ry_anim::effects` (neon/blur/bloom/trails/morph) sobre rlgl.
+
+## 🏗️ Arquitectura de Ensamblado
+1. **Núcleo (`ry-core`)**: trait `RyditModule` y registro de orquestación.
+2. **Módulos**: física, partículas, animación, audio, input como piezas independientes.
+3. **Ensambladores (`ry-rs`/`ry-editor`)**: consumen el registro y montan la app.
 
 ## 📁 Estructura Principal
-- `crates/ry-core`: Definición del sistema universal RY y el Ensamblador.
-- `crates/ry-editor`: Entorno de diseño con orquestación de módulos en tiempo real.
-- `crates/ry-gfx`: Backend gráfico híbrido (SDL2 + RLGL + Audio Mixer).
-- `crates/ry-rs`: Módulos de implementación, demos y lógica de alto nivel.
-- `crates/ry-input`: Input map configurable + ventana de gracia para Termux-X11.
-- `crates/events-ry`: Input unificado (SDL2/raylib/mock) con tracking de estado.
+- `crates/ry-core`: sistema universal RY y ensamblador.
+- `crates/ry-editor`: editor con orquestación de módulos.
+- `crates/ry-gfx`: backend gráfico SDL2 + RLGL + audio mixer + transiciones.
+- `crates/ry-rs`: módulos, demos y lógica de alto nivel.
+- `crates/events-ry`: input unificado (SDL2/raylib/mock).
+- `crates/ry-input`: input map configurable + gracia.
+- `crates/ry-anim`: efectos/animación.
+- `crates/ry3d-gfx`: primitivas 3D sobre rlgl.
 
-## 🛠️ Próximos Pasos (v0.27.0)
-- **Textos y Números**: Renderizado de texto TTF/ bitmap en pantalla con soporte UTF-8.
-- **HUDs y UI**: Sistema de health bars, paneles, menús y elementos de interfaz.
-- **Mandos y Joysticks**: Soporte completo de gamepad/joystick vía SDL2.
-- **TUI en Línea de Comandos**: Widgets de terminal renderizados vía SDL video driver (estilo Go bubbletea).
-- **Carga de Assets Reales**: Sprites PNG, texturas, fuentes TTF para creación de herramientas, toolkits, juegos y apps.
+## 🛠️ Ejecutar (Termux / Linux)
+```bash
+# Carga de assets (smoke)
+SDL_VIDEODRIVER=offscreen RYDIT_DEMO_FRAMES=3 cargo run -p ry-rs --release --bin demo_cañon_sprite
+
+# Jugable (audio + gracia)
+cargo run -p ry-rs --release --bin demo_cañon_sprite_full
+
+# Efectos / transiciones
+cargo run -p ry-rs --release --bin demo_effects
+cargo run -p ry-rs --release --bin demo_transitions
+```
+
+Variables útiles: `RYDIT_DEMO_FRAMES`, `RYDIT_NO_AUDIO=1`, `RYDIT_VISHA_DIR`, `SDL_VIDEODRIVER=offscreen`.
+
+## 🗺️ Próximos pasos
+- Refrezcar demos legacy de `pendientes_importantes/` (touch/gamepad/3D) al gameloop actual.
+- Empaquetar assets en `assets/` y unificar resolvers de fuentes por plataforma.
+- Publicar crates en orden (`ry-config` → `ry-input` → `events-ry` → `ry-gfx` → ...).
+- Paridad de runtime desktop (fuentes, audio, empaquetado).
 
 ---
-**Filosofía**: *Modularidad Extrema, Control Total.* Un motor para ensamblar el futuro del desarrollo híbrido.
+**Filosofía**: *Modularidad Extrema, Control Total.*

@@ -5,15 +5,15 @@ edition = "2021"
 
 [dependencies]
 # Núcleo Visual
-ry-gfx = { path = "../ry-gfx", features = ["migui"] }
-migui = { path = "../migui" }
+ry-gfx = { version = "0.10.8", path = "../ry-gfx", features = ["migui"] }
+migui = { version = "0.4.1", path = "../migui" }
 
 # Núcleo Inteligente y Estilo
-ry-core = { path = "../ry-core" }
-ry-rs = { path = "../ry-rs" }
-rybot = { path = "../rybot" }
-ry-anim = { path = "../ry-anim" }
-ry-art = { path = "../ry-art" }
+ry-core = { version = "0.8.2", path = "../ry-core" }
+ry-rs = { version = "0.11.2", path = "../ry-rs" }
+rybot = { version = "0.1.0", path = "../rybot" }
+ry-anim = { version = "0.12.0", path = "../ry-anim" }
+ry-art = { version = "0.1.0", path = "../ry-art" }
 
 # Utilitarios
-blast-core = { path = "../blast-core" }
+blast-core = { version = "0.1.0", path = "../blast-core" }
