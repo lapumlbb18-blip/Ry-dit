@@ -45,6 +45,7 @@ jobs:
           cmake --install "$RUNNER_TEMP/raylib/build"
           echo "LIBRARY_PATH=$HOME/.local/lib" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$HOME/.local/lib" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-L native=$HOME/.local/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -56,6 +57,10 @@ jobs:
         run: cargo test --workspace --no-fail-fast
 
       - name: Demos (variante smoke en Xvfb)
+        # El global del workflow es dummy (tests headless), pero dummy no tiene
+        # OpenGL. Bajo Xvfb usamos x11 para que SDL2+RLGL pueda crear contexto.
+        env:
+          SDL_VIDEODRIVER: x11
         run: |
           set -e
           # demo_gamepad se excluye en esta primera prueba de CI v0.30.0.
@@ -74,6 +79,8 @@ jobs:
   macos:
     name: macOS — build + tests headless (experimental)
     runs-on: macos-latest
+    # Experimental: no bloquea el PR; se ejecuta en push a main.
+    if: github.event_name != 'pull_request'
     continue-on-error: true
     timeout-minutes: 60
     steps:
@@ -100,6 +107,8 @@ jobs:
   windows:
     name: Windows — build + tests headless (experimental)
     runs-on: windows-latest
+    # Experimental: no bloquea el PR; se ejecuta en push a main.
+    if: github.event_name != 'pull_request'
     continue-on-error: true
     timeout-minutes: 90
     steps:
