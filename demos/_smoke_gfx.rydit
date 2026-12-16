@@ -1,0 +1,12 @@
+# Smoke test del modo --gfx sobre el backend SDL2 + RLGL
+shield.init
+dark.slot f = 0
+
+ryda f < 3 {
+    dibujar.circulo(400, 300, 80, "naranja")
+    dibujar.circulo(400, 300, 40, "rojo")
+    dibujar.rect(60, 60, 120, 80, "cyan")
+    dibujar.linea(0, 0, 799, 599, "verde")
+    dibujar.texto("RyDit --gfx sobre SDL2", 10, 10, 20, "blanco")
+    f = f + 1
+}

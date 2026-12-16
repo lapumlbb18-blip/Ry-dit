@@ -30,6 +30,10 @@ pub struct InputState {
     pub mouse_middle: bool,
     pub mouse_left_pressed: bool,
     pub mouse_left_released: bool,
+    pub mouse_right_pressed: bool,
+    pub mouse_middle_pressed: bool,
+    /// Scroll/rueda acumulado durante el frame actual
+    pub mouse_wheel: f32,
 }
 
 impl InputState {
@@ -47,6 +51,9 @@ impl InputState {
             mouse_middle: false,
             mouse_left_pressed: false,
             mouse_left_released: false,
+            mouse_right_pressed: false,
+            mouse_middle_pressed: false,
+            mouse_wheel: 0.0,
         };
 
         // Inicializar mapeo de teclas
@@ -199,8 +206,14 @@ impl InputState {
                         self.mouse_left = true;
                         self.mouse_left_pressed = true;
                     }
-                    sdl2::mouse::MouseButton::Right => self.mouse_right = true,
-                    sdl2::mouse::MouseButton::Middle => self.mouse_middle = true,
+                    sdl2::mouse::MouseButton::Right => {
+                        self.mouse_right = true;
+                        self.mouse_right_pressed = true;
+                    }
+                    sdl2::mouse::MouseButton::Middle => {
+                        self.mouse_middle = true;
+                        self.mouse_middle_pressed = true;
+                    }
                     _ => {}
                 }
             }
@@ -217,6 +230,10 @@ impl InputState {
                     _ => {}
                 }
             }
+            // RUEDA / SCROLL (zoom en viewports, listas, etc.)
+            Event::MouseWheel { y, .. } => {
+                self.mouse_wheel += *y as f32;
+            }
             _ => {}
         }
     }
@@ -226,6 +243,12 @@ impl InputState {
         self.teclas_pressionadas_frame.clear();
         self.mouse_left_pressed = false;
         self.mouse_left_released = false;
+        self.mouse_right_pressed = false;
+        self.mouse_middle_pressed = false;
+        self.mouse_wheel = 0.0;
+        // El delta de mouse se calcula contra la posición del frame anterior
+        self.prev_mouse_x = self.mouse_x;
+        self.prev_mouse_y = self.mouse_y;
     }
 
     /// Verificar si una tecla está presionada (por nombre RyDit)

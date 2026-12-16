@@ -7,11 +7,8 @@ use crate::Color;
 // Intentar usar ab_glyph si está disponible
 #[cfg(feature = "ab_glyph_feat")]
 mod real_font {
-    use ab_glyph::{point, Font, FontRef, Glyph, PxScale, ScaleFont};
+    use ab_glyph::{point, Font, FontRef, PxScale, ScaleFont};
     use crate::Color;
-
-    // Fuente TTF copiada por build.rs a OUT_DIR (DejaVuSans.ttf)
-    const FONT_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/font.ttf"));
 
     pub struct TextTexture {
         pub pixels: Vec<u8>,
@@ -25,107 +22,117 @@ mod real_font {
 
     impl NativeFontManager {
         pub fn new() -> Self {
-            Self {
-                font: FontRef::try_from_slice(FONT_BYTES).ok(),
-            }
+            const FONT_CANDIDATES: &[&str] = &[
+                // Termux (Infinix): TTF reales instalados en $PREFIX.
+                "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+                "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+                "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+                // Android / Redmi Note 8.
+                "/system/fonts/Roboto-Regular.ttf",
+                "/system/fonts/DroidSans.ttf",
+                "/system/fonts/NotoSans-Regular.ttf",
+                // Desktop Linux / Windows / macOS.
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "C:/Windows/Fonts/arial.ttf",
+                "/Library/Fonts/Arial.ttf",
+            ];
+
+            let font = FONT_CANDIDATES
+                .iter()
+                .find_map(|path| std::fs::read(path).ok())
+                .and_then(|bytes| {
+                    let leaked: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+                    FontRef::try_from_slice(leaked).ok()
+                });
+
+            Self { font }
         }
 
+        /// Renderiza con ab_glyph cuando hay TTF; si no, usa un bitmap de respaldo.
         pub fn render_text(&self, text: &str, size: f32, color: Color) -> Option<TextTexture> {
-            let font = self.font.as_ref()?;
+            let font = match self.font.as_ref() {
+                Some(font) => font,
+                None => return render_fallback(text, size, color),
+            };
 
             let scale = PxScale::from(size);
             let scaled = font.as_scaled(scale);
-
-            // Layout horizontal: posición de cada glifo sobre la línea base (y = 0)
-            let mut glyphs = Vec::new();
             let mut pen_x = 0.0f32;
+            let mut outlines = Vec::new();
+
             for ch in text.chars() {
-                let gid = scaled.glyph_id(ch);
-                glyphs.push(Glyph {
-                    id: gid,
-                    scale,
-                    position: point(pen_x, 0.0),
-                });
-                pen_x += scaled.h_advance(gid);
+                let glyph = font.glyph_id(ch).with_scale_and_position(scale, point(pen_x, 0.0));
+                pen_x += scaled.h_advance(glyph.id);
+                if let Some(outline) = scaled.outline_glyph(glyph) {
+                    outlines.push(outline);
+                }
             }
 
-            let outlined: Vec<_> = glyphs
-                .iter()
-                .filter_map(|g| font.outline_glyph(g.clone()))
-                .collect();
-            if outlined.is_empty() {
-                // Texto vacío o sin glifos (p. ej. solo espacios): textura mínima
-                let width = pen_x.ceil().max(1.0) as u32;
-                let height = size.max(1.0) as u32;
-                return Some(TextTexture {
-                    pixels: vec![0u8; (width * height * 4) as usize],
-                    width,
-                    height,
-                });
-            }
-
-            // Bounds globales entre todos los glifos
-            let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
-            let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
-            for og in &outlined {
-                let b = og.px_bounds();
-                min_x = min_x.min(b.min.x);
-                min_y = min_y.min(b.min.y);
-                max_x = max_x.max(b.max.x);
-                max_y = max_y.max(b.max.y);
-            }
-            let width = ((max_x - min_x).ceil() as u32).max(1);
-            let height = ((max_y - min_y).ceil() as u32).max(1);
-
-            // Rasterizar a RGBA
+            let width = (pen_x.ceil() as u32).max(1);
+            let height = (scaled.height().ceil() as u32).max(1);
             let mut pixels = vec![0u8; (width * height * 4) as usize];
-            for og in &outlined {
-                let b = og.px_bounds();
-                og.draw(|x, y, coverage| {
-                    let px = (b.min.x - min_x).round() as i32 + x as i32;
-                    let py = (b.min.y - min_y).round() as i32 + y as i32;
-                    if px < 0 || py < 0 || px as u32 >= width || py as u32 >= height {
+
+            for outline in outlines {
+                let bb = outline.px_bounds();
+                outline.draw(|gx, gy, coverage| {
+                    let x = gx as i32 + bb.min.x as i32;
+                    let y = gy as i32 + bb.min.y as i32;
+                    if x < 0 || y < 0 || x as u32 >= width || y as u32 >= height {
                         return;
                     }
-                    let i = ((py as u32 * width + px as u32) * 4) as usize;
-                    pixels[i] = color.r;
-                    pixels[i + 1] = color.g;
-                    pixels[i + 2] = color.b;
-                    pixels[i + 3] = (coverage * color.a as f32) as u8;
+                    let idx = ((y as u32 * width + x as u32) * 4) as usize;
+                    let alpha = (coverage * color.a as f32).round() as u8;
+                    pixels[idx] = color.r;
+                    pixels[idx + 1] = color.g;
+                    pixels[idx + 2] = color.b;
+                    pixels[idx + 3] = alpha;
                 });
             }
 
-            Some(TextTexture {
-                pixels,
-                width,
-                height,
-            })
+            Some(TextTexture { pixels, width, height })
         }
 
         pub fn text_dimensions(&self, text: &str, size: f32) -> (u32, u32) {
-            if let Some(font) = &self.font {
-                let scale = PxScale::from(size);
-                let scaled = font.as_scaled(scale);
-                let w: f32 = text
-                    .chars()
-                    .map(|c| scaled.h_advance(scaled.glyph_id(c)))
-                    .sum();
-                let h = scaled.ascent() - scaled.descent();
-                (w.ceil().max(1.0) as u32, h.ceil().max(1.0) as u32)
+            if let Some(font) = self.font.as_ref() {
+                let scaled = font.as_scaled(PxScale::from(size));
+                let width: f32 = text.chars().map(|ch| scaled.h_advance(font.glyph_id(ch))).sum();
+                (width.ceil() as u32, scaled.height().ceil() as u32)
             } else {
-                (text.len() as u32 * 8, 16)
+                let char_w = (size as u32 / 2).max(4);
+                (text.len() as u32 * char_w, size as u32)
             }
         }
 
-        pub fn has_font(&self) -> bool {
-            self.font.is_some()
-        }
+        pub fn has_font(&self) -> bool { self.font.is_some() }
     }
 
     impl Default for NativeFontManager {
-        fn default() -> Self {
-            Self::new()
+        fn default() -> Self { Self::new() }
+    }
+
+    fn render_fallback(text: &str, size: f32, color: Color) -> Option<TextTexture> {
+        let char_w = (size as u32 / 2).max(4);
+        let char_h = size as u32;
+        let w = text.len() as u32 * char_w;
+        let h = char_h;
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+
+        for (ci, ch) in text.chars().enumerate() {
+            let ox = ci as u32 * char_w;
+            for py in 0..h {
+                for px in 0..char_w {
+                    if (ch as u32 + px + py) % 3 != 0 {
+                        let idx = ((py * w + ox + px) * 4) as usize;
+                        pixels[idx] = color.r;
+                        pixels[idx + 1] = color.g;
+                        pixels[idx + 2] = color.b;
+                        pixels[idx + 3] = 200;
+                    }
+                }
+            }
         }
+
+        Some(TextTexture { pixels, width: w, height: h })
     }
 }
 

@@ -20,7 +20,7 @@ use ry_backend::sdl2::keyboard::Keycode;
 #[cfg(feature = "sdl2")]
 pub struct MiguiSdl2Backend {
     core: Sdl2Core,
-    raw_events: Vec<ry_backend::sdl2::event::Event>,
+
 }
 
 #[cfg(feature = "sdl2")]
@@ -30,13 +30,7 @@ impl MiguiSdl2Backend {
         let core = Sdl2Core::new(title, width, height)?;
         
         println!("[MIGUI] Backend SDL2 creado con ry-backend Sdl2Core");
-        Ok(Self { core, raw_events: Vec::new() })
-    }
-
-    /// Consumir eventos SDL2 crudos de este frame (para gamepads, etc.).
-    /// Llamar después de `process_events()`.
-    pub fn take_raw_events(&mut self) -> Vec<ry_backend::sdl2::event::Event> {
-        std::mem::take(&mut self.raw_events)
+        Ok(Self { core })
     }
 
     /// Procesar eventos SDL2 y actualizar estado de MiGUI
@@ -169,9 +163,6 @@ impl MiguiSdl2Backend {
                     _ => {}
                 }
             }
-
-            // Conservar evento crudo para consumidores externos (gamepads, etc.)
-            self.raw_events.push(event);
         }
 
         should_close

@@ -89,18 +89,30 @@ pub fn ejecutar_programa_gfx<'a>(
         eprintln!("[EXECUTOR GFX] Statement {}: {:?}", i, stmt);
     }
 
-    // Ejecutar statements iniciales (UNA vez) EXCEPTO While/Blocks que son game loops
-    // NOTA: Ahora usamos RenderQueue, así que solo inicializamos variables
+    // Ejecutar statements iniciales (UNA vez) EXCEPTO While/Blocks que son game loops.
+    // v0.26: la inicialización se ejecuta de verdad (antes se descartaba), de modo
+    // que variables, funciones e imports existen antes del game loop. Los comandos
+    // de dibujo que produzca se tiran a una cola temporal.
+    let mut init_queue = RenderQueue::with_capacity(256);
     for stmt in &program.statements {
         match stmt {
             // While y Blocks son game loops - NO ejecutar aquí
             Stmt::While { .. } | Stmt::Block(_) => {
                 ry_gfx::debug_log::debug_info("Statement es game loop (While/Block)");
             }
-            // Todo lo demás es inicialización
+            // Todo lo demás es inicialización real
             _ => {
                 ry_gfx::debug_log::debug_log("Ejecutando statement inicial");
-                // Inicialización sin dibujar
+                let _ = ejecutar_stmt_gfx(
+                    stmt,
+                    executor,
+                    funcs,
+                    &mut init_queue,
+                    &mut input,
+                    &mut loaded_modules,
+                    &mut importing_stack,
+                );
+                init_queue.clear();
             }
         }
     }
@@ -133,6 +145,9 @@ pub fn ejecutar_programa_gfx<'a>(
                     // 🆕 RyBot begin frame
                     rybot.begin_frame();
 
+                    // Procesar eventos del backend (SDL2) antes del input
+                    gfx.procesar_eventos_sdl2();
+
                     // Input primero
                     input.actualizar(gfx);
                     let escape = gfx.is_key_pressed(ry_gfx::Key::Escape);
@@ -154,7 +169,7 @@ pub fn ejecutar_programa_gfx<'a>(
                         _ => false,
                     };
 
-                    if !es_verdad || escape {
+                    if !es_verdad || escape || gfx.should_close() {
                         ry_gfx::debug_log::debug_log(&format!(
                             "Saliendo del loop - frame={}, escape={}",
                             frame_count, escape
@@ -291,6 +306,7 @@ pub fn ejecutar_programa_gfx<'a>(
                 found_loop = true;
                 // Block es game loop - ejecutar en cada frame con RenderQueue
                 while !gfx.should_close() {
+                    gfx.procesar_eventos_sdl2();
                     input.actualizar(gfx);
                     let escape = gfx.is_key_pressed(ry_gfx::Key::Escape);
 
@@ -365,6 +381,7 @@ pub fn ejecutar_programa_gfx<'a>(
     // Si no hay game loop explícito, usar el game loop por defecto
     if !found_loop {
         while !gfx.should_close() {
+            gfx.procesar_eventos_sdl2();
             input.actualizar(gfx);
             let escape = gfx.is_key_pressed(ry_gfx::Key::Escape);
 
@@ -486,6 +503,9 @@ pub fn ejecutar_programa_migui<'a>(
 
     // Game loop principal con migui + backend
     while !gfx.should_close() {
+        // Procesar eventos del backend (SDL2 o Raylib)
+        gfx.procesar_eventos_sdl2();
+
         // Input de teclado para salir
         if gfx.is_key_pressed(GfxKey::Escape) {
             break;
@@ -542,5 +562,8 @@ pub fn ejecutar_programa_migui<'a>(
         // Renderizar con el backend optimizado
         let mut dummy_viewports = ry_gfx::viewports::ViewportManager::new();
         gfx.render_migui_frame(gui.draw_commands(), &mut dummy_viewports);
+
+        // Frame pacing: ceder CPU (evita busy-loop en Termux)
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
