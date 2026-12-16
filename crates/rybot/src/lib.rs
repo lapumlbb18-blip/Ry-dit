@@ -384,6 +384,7 @@ mod tests {
     #[test]
     fn test_engine_creation() {
         let mut engine = RybotEngine::new();
+        assert_eq!(engine.state(), EngineState::Initializing);
         engine.start();
         assert!(engine.is_running());
         assert_eq!(engine.frame(), 0);
@@ -419,6 +420,7 @@ mod tests {
     #[test]
     fn test_update_paused_does_nothing() {
         let mut engine = RybotEngine::new();
+        engine.start();
         engine.pause();
 
         let frame_before = engine.frame();
@@ -429,6 +431,7 @@ mod tests {
     #[test]
     fn test_shutdown() {
         let mut engine = RybotEngine::new();
+        engine.start();
         engine.shutdown();
         assert!(!engine.is_running());
         assert!(!engine.is_paused());

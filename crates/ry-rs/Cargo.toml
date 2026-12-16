@@ -1,6 +1,6 @@
 [package]
 name = "ry-rs"
-version = "0.11.2"
+version = "0.11.3"
 edition = "2021"
 
 [lib]
@@ -8,28 +8,28 @@ name = "ry_rs"
 path = "src/lib.rs"
 
 [dependencies]
-ry-core = { path = "../ry-core" }
-ry-config = { path = "../ry-config" }  # 🆕 v0.14.0: Config parser
-ry-loader = { path = "../ry-loader" }
-ry-tilemap = { path = "../ry-tilemap" }
-ry-science = { path = "../ry-science" }
-ry-physics = { path = "../ry-physics" }
-ry-anim = { path = "../ry-anim" }
-events-ry = { path = "../events-ry", features = ["sdl2-backend"] }  # 🆕 v0.13.0: Input unificado + TextInput + Shell
+ry-core = { version = "0.8.2", path = "../ry-core" }
+ry-config = { version = "0.1.0", path = "../ry-config" } # 🆕 v0.14.0: Config parser
+ry-loader = { version = "0.8.3", path = "../ry-loader" }
+ry-tilemap = { version = "0.1.1", path = "../ry-tilemap" }
+ry-science = { version = "0.7.34", path = "../ry-science" }
+ry-physics = { version = "0.7.34", path = "../ry-physics" }
+ry-anim = { version = "0.12.0", path = "../ry-anim" }
+events-ry = { version = "0.1.0", path = "../events-ry" } # 🆕 v0.13.0: Input unificado + TextInput + Shell
 # 🗑️ ry-ecs eliminado v0.13.1
-ry-vm = { path = "../ry-vm" }  # 🆕 v0.11.2: Bytecode VM
-lizer = { path = "../lizer" }  # Wrapper backward compat
-ry-lexer = { path = "../ry-lexer" }  # 🆕 v0.11.2
-ry-parser = { path = "../ry-parser" }  # 🆕 v0.11.2
-v-shield = { path = "../v-shield" }
-blast-core = { path = "../blast-core" }
-ry-gfx = { path = "../ry-gfx", features = ["migui"] }
-ry3d-gfx = { path = "../ry3d-gfx" }
-migui = { path = "../migui", features = ["sdl2"] }
-ry-stream = { path = "../ry-stream" }  # 🆕 v0.11.2: LAN streaming
-ry-input = { path = "../ry-input" }  # 🆕 v0.19.0: Input map configurable
-rybot = { path = "../rybot" }  # 🆕 v0.19.0: Motor central
-ry-art = { path = "../ry-art" }
+ry-vm = { version = "0.1.1", path = "../ry-vm" } # 🆕 v0.11.2: Bytecode VM
+lizer = { version = "0.11.3", path = "../lizer" } # Wrapper backward compat
+ry-lexer = { version = "0.1.1", path = "../ry-lexer" } # 🆕 v0.11.2
+ry-parser = { version = "0.1.1", path = "../ry-parser" } # 🆕 v0.11.2
+v-shield = { version = "0.2.0", path = "../v-shield" }
+blast-core = { version = "0.1.0", path = "../blast-core" }
+ry-gfx = { version = "0.10.9", path = "../ry-gfx", features = ["migui"] }
+ry3d-gfx = { version = "0.1.1", path = "../ry3d-gfx" }
+migui = { version = "0.4.2", path = "../migui", features = ["sdl2"] }
+ry-stream = { version = "0.2.0", path = "../ry-stream" } # 🆕 v0.11.2: LAN streaming
+ry-input = { version = "0.1.0", path = "../ry-input" } # 🆕 v0.19.0: Input map configurable
+rybot = { version = "0.1.1", path = "../rybot" } # 🆕 v0.19.0: Motor central
+ry-art = { version = "0.1.1", path = "../ry-art" }
 # rybot usa migui+sdl2, raylib nobuild — conflicto de linker en Android
 # demo_rybot_gui se habilita cuando se resuelva el linking
 raylib = { version = "5.5.1", default-features = false, features = ["nobuild"] }
@@ -121,3 +121,19 @@ path = "src/bin/demo_test1.rs"
 [[bin]]
 name = "demo_ryart_cyberpunk"
 path = "src/bin/demo_ryart_cyberpunk.rs"
+
+[[bin]]
+name = "demo_cañon_sprite"
+path = "src/bin/demo_cañon_sprite.rs"
+
+[[bin]]
+name = "demo_cañon_sprite_full"
+path = "src/bin/demo_cañon_sprite_full.rs"
+
+[[bin]]
+name = "demo_transitions"
+path = "src/bin/demo_transitions.rs"
+
+[[bin]]
+name = "demo_effects"
+path = "src/bin/demo_effects.rs"

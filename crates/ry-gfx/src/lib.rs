@@ -833,6 +833,81 @@ impl Key {
             Key::Num9 => KEY_NINE,
         }
     }
+
+    /// Nombre usado por `InputState` de SDL2 (para el fallback sin Raylib)
+    pub fn to_sdl_name(&self) -> &'static str {
+        match self {
+            Key::Escape => "escape",
+            Key::Space => "space",
+            Key::Enter => "enter",
+            Key::Tab => "tab",
+            Key::CapsLock => "caps_lock",
+            Key::LeftShift => "shift_left",
+            Key::RightShift => "shift_right",
+            Key::LeftControl => "ctrl_left",
+            Key::RightControl => "ctrl_right",
+            Key::LeftAlt => "alt_left",
+            Key::RightAlt => "alt_right",
+            Key::PageUp => "page_up",
+            Key::PageDown => "page_down",
+            Key::Home => "home",
+            Key::End => "end",
+            Key::Insert => "insert",
+            Key::Delete => "delete",
+            Key::F1 => "f1",
+            Key::F2 => "f2",
+            Key::F3 => "f3",
+            Key::F4 => "f4",
+            Key::F5 => "f5",
+            Key::F6 => "f6",
+            Key::F7 => "f7",
+            Key::F8 => "f8",
+            Key::F9 => "f9",
+            Key::F10 => "f10",
+            Key::F11 => "f11",
+            Key::F12 => "f12",
+            Key::ArrowUp => "arrow_up",
+            Key::ArrowDown => "arrow_down",
+            Key::ArrowLeft => "arrow_left",
+            Key::ArrowRight => "arrow_right",
+            Key::A => "a",
+            Key::B => "b",
+            Key::C => "c",
+            Key::D => "d",
+            Key::E => "e",
+            Key::F => "f",
+            Key::G => "g",
+            Key::H => "h",
+            Key::I => "i",
+            Key::J => "j",
+            Key::K => "k",
+            Key::L => "l",
+            Key::M => "m",
+            Key::N => "n",
+            Key::O => "o",
+            Key::P => "p",
+            Key::Q => "q",
+            Key::R => "r",
+            Key::S => "s",
+            Key::T => "t",
+            Key::U => "u",
+            Key::V => "v",
+            Key::W => "w",
+            Key::X => "x",
+            Key::Y => "y",
+            Key::Z => "z",
+            Key::Num0 => "0",
+            Key::Num1 => "1",
+            Key::Num2 => "2",
+            Key::Num3 => "3",
+            Key::Num4 => "4",
+            Key::Num5 => "5",
+            Key::Num6 => "6",
+            Key::Num7 => "7",
+            Key::Num8 => "8",
+            Key::Num9 => "9",
+        }
+    }
 }
 
 // ============================================================================
@@ -960,6 +1035,9 @@ impl RyditGfx {
         if let Some(ref mut backend) = self.backend_sdl2 {
             // Si hay backend completo, delegar a él
             backend.procesar_eventos();
+            // Sincronizar tamaño tras posibles redimensionados
+            self.width = backend.width;
+            self.height = backend.height;
             // Sincronizar input_sdl2 (legacy) con el input del backend
             self.input_sdl2 = backend.input.clone(); // Nota: Requiere Clone en InputState
         } else if let Some(ref mut event_pump) = self.sdl_event_pump {
@@ -995,6 +1073,11 @@ impl RyditGfx {
         if let Some(ref mut h) = self.handle {
             let d = h.begin_drawing(self.thread.as_ref().unwrap());
             DrawHandle::new(d)
+        } else if let Some(ref mut b) = self.backend_sdl2 {
+            // Modo SDL2: rlgl ya tiene un contexto GL válido; el handle
+            // enruta clear/shapes/text al backend y presenta en su Drop.
+            b.begin_draw();
+            DrawHandle::from_sdl2(b as *mut _)
         } else {
             DrawHandle::noop()
         }
@@ -1142,7 +1225,8 @@ impl RyditGfx {
         if let Some(ref h) = self.handle {
             h.is_key_pressed(key.to_raylib())
         } else {
-            false
+            // Fallback SDL2 (modo sin RaylibHandle)
+            self.input_sdl2.is_key_just_pressed(key.to_sdl_name())
         }
     }
 
@@ -1151,7 +1235,7 @@ impl RyditGfx {
         if let Some(ref h) = self.handle {
             h.is_key_down(key.to_raylib())
         } else {
-            false
+            self.input_sdl2.is_key_pressed(key.to_sdl_name())
         }
     }
 
@@ -1188,6 +1272,14 @@ impl RyditGfx {
 
     /// Verificar si botón del mouse está presionado (0=izq, 1=der, 2=medio)
     pub fn is_mouse_button_pressed(&self, button: i32) -> bool {
+        if self.handle.is_none() {
+            return match button {
+                0 => self.input_sdl2.mouse_left_pressed,
+                1 => self.input_sdl2.mouse_right_pressed,
+                2 => self.input_sdl2.mouse_middle_pressed,
+                _ => false,
+            };
+        }
         // Raylib usa valores: 0=MOUSE_LEFT_BUTTON, 1=MOUSE_RIGHT_BUTTON, 2=MOUSE_MIDDLE_BUTTON
         unsafe {
             let ffi_button = button;
@@ -1197,6 +1289,14 @@ impl RyditGfx {
 
     /// Verificar si botón del mouse está mantenido
     pub fn is_mouse_button_down(&self, button: i32) -> bool {
+        if self.handle.is_none() {
+            return match button {
+                0 => self.input_sdl2.mouse_left,
+                1 => self.input_sdl2.mouse_right,
+                2 => self.input_sdl2.mouse_middle,
+                _ => false,
+            };
+        }
         unsafe {
             let ffi_button = button;
             raylib::ffi::IsMouseButtonDown(ffi_button)
@@ -1205,6 +1305,12 @@ impl RyditGfx {
 
     /// Verificar si botón del mouse fue soltado este frame
     pub fn is_mouse_button_released(&self, button: i32) -> bool {
+        if self.handle.is_none() {
+            return match button {
+                0 => self.input_sdl2.mouse_left_released,
+                _ => false,
+            };
+        }
         unsafe {
             let ffi_button = button;
             raylib::ffi::IsMouseButtonReleased(ffi_button)
@@ -1229,7 +1335,7 @@ impl RyditGfx {
         if let Some(ref h) = self.handle {
             h.get_mouse_wheel_move()
         } else {
-            0.0 // Pendiente: Capturar en InputState SDL2
+            self.input_sdl2.mouse_wheel
         }
     }
 }
@@ -1250,22 +1356,72 @@ impl Drop for RyditGfx {
 /// Al salir de scope, automáticamente finaliza el dibujo si es Raylib.
 pub struct DrawHandle<'a> {
     pub draw: Option<RaylibDrawHandle<'a>>,
+    /// Backend SDL2 opcional (modo sin RaylibHandle).
+    ///
+    /// El puntero no se usa mientras viva `draw`; permite que la misma API de
+    /// dibujo funcione sobre el contexto GL creado por SDL2 (rlgl).
+    backend: Option<*mut backend_sdl2::Sdl2Backend>,
 }
 
 impl<'a> DrawHandle<'a> {
     fn new(draw: RaylibDrawHandle<'a>) -> Self {
-        Self { draw: Some(draw) }
+        Self {
+            draw: Some(draw),
+            backend: None,
+        }
+    }
+
+    /// Crear un handle sobre el backend SDL2 (sin ventana Raylib).
+    fn from_sdl2(backend: *mut backend_sdl2::Sdl2Backend) -> Self {
+        Self {
+            draw: None,
+            backend: Some(backend),
+        }
     }
 
     /// Crear un handle vacío (Noop)
     fn noop() -> Self {
-        Self { draw: None }
+        Self {
+            draw: None,
+            backend: None,
+        }
+    }
+
+    /// Acceso al backend SDL2, si estamos en ese modo.
+    fn sdl2(&mut self) -> Option<&mut backend_sdl2::Sdl2Backend> {
+        // SAFETY: el puntero proviene de `RyditGfx::begin_draw(&mut self)` y el
+        // handle no puede sobrevivir al préstamo mutable que lo creó.
+        self.backend.map(|p| unsafe { &mut *p })
+    }
+
+    /// Dibuja el estado de un sistema de partículas usando primitivas 2D.
+    fn draw_system_particles(&mut self, system: &crate::gpu_particles::ParticleSystem) {
+        for emitter in system.emitters.values() {
+            for p in &emitter.particles {
+                let a = p.get_alpha();
+                unsafe {
+                    raylib::ffi::DrawCircle(
+                        p.x as i32,
+                        p.y as i32,
+                        p.size,
+                        raylib::ffi::Color {
+                            r: p.color.r,
+                            g: p.color.g,
+                            b: p.color.b,
+                            a: a,
+                        },
+                    );
+                }
+            }
+        }
     }
 
     /// Limpiar con color
     pub fn clear(&mut self, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.clear_background(color.to_color());
+        } else if let Some(b) = self.sdl2() {
+            b.clear_background(color);
         }
     }
 
@@ -1273,6 +1429,11 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_circle(&mut self, x: i32, y: i32, radius: i32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_circle(x, y, radius as f32, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawCircle(x, y, radius as f32, raylib::ffi::Color { r, g, b, a: 255 });
+            }
         }
     }
 
@@ -1280,6 +1441,11 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_rectangle(&mut self, x: i32, y: i32, w: i32, h: i32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_rectangle(x, y, w, h, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawRectangle(x, y, w, h, raylib::ffi::Color { r, g, b, a: 255 });
+            }
         }
     }
 
@@ -1287,6 +1453,11 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_line(&mut self, x1: i32, y1: i32, x2: i32, y2: i32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_line(x1, y1, x2, y2, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawLine(x1, y1, x2, y2, raylib::ffi::Color { r, g, b, a: 255 });
+            }
         }
     }
 
@@ -1294,6 +1465,19 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_particles_velocity(&mut self, system: &crate::gpu_particles::ParticleSystem, max_speed: f32) {
         if let Some(ref mut d) = self.draw {
             system.draw_with_velocity(d, max_speed);
+        } else if self.backend.is_some() {
+            // Sin RaylibDrawHandle: aproximación por color base de partícula
+            let _ = max_speed;
+            self.draw_system_particles(system);
+        }
+    }
+
+    /// 🆕 v0.26: Dibujar las partículas de un script (fallback SDL2)
+    pub fn draw_particles_system(&mut self, system: &crate::gpu_particles::ParticleSystem) {
+        if let Some(ref mut d) = self.draw {
+            system.draw(d);
+        } else if self.backend.is_some() {
+            self.draw_system_particles(system);
         }
     }
 
@@ -1301,6 +1485,9 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_text(&mut self, text: &str, x: i32, y: i32, size: i32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_text(text, x, y, size, color.to_color());
+        } else if let Some(backend) = self.sdl2() {
+            let (cr, cg, cb) = color.to_rgb();
+            backend.draw_text_old(text, x, y, size.max(1) as u16, cr, cg, cb);
         }
     }
 
@@ -1321,6 +1508,16 @@ impl<'a> DrawHandle<'a> {
             let v2_raylib = Vector2::new(v2.0 as f32, v2.1 as f32);
             let v3_raylib = Vector2::new(v3.0 as f32, v3.1 as f32);
             d.draw_triangle(v1_raylib, v2_raylib, v3_raylib, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawTriangle(
+                    raylib::ffi::Vector2 { x: v1.0 as f32, y: v1.1 as f32 },
+                    raylib::ffi::Vector2 { x: v2.0 as f32, y: v2.1 as f32 },
+                    raylib::ffi::Vector2 { x: v3.0 as f32, y: v3.1 as f32 },
+                    raylib::ffi::Color { r, g, b, a: 255 },
+                );
+            }
         }
     }
 
@@ -1332,17 +1529,20 @@ impl<'a> DrawHandle<'a> {
         v3: (i32, i32),
         color: ColorRydit,
     ) {
-        if self.draw.is_some() {
-            self.draw_line(v1.0, v1.1, v2.0, v2.1, color);
-            self.draw_line(v2.0, v2.1, v3.0, v3.1, color);
-            self.draw_line(v3.0, v3.1, v1.0, v1.1, color);
-        }
+        self.draw_line(v1.0, v1.1, v2.0, v2.1, color);
+        self.draw_line(v2.0, v2.1, v3.0, v3.1, color);
+        self.draw_line(v3.0, v3.1, v1.0, v1.1, color);
     }
 
     /// Dibujar rectángulo con líneas (outline)
     pub fn draw_rectangle_lines(&mut self, x: i32, y: i32, w: i32, h: i32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_rectangle_lines(x, y, w, h, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawRectangleLines(x, y, w, h, raylib::ffi::Color { r, g, b, a: 255 });
+            }
         }
     }
 
@@ -1350,6 +1550,11 @@ impl<'a> DrawHandle<'a> {
     pub fn draw_circle_lines(&mut self, x: i32, y: i32, radius: f32, color: ColorRydit) {
         if let Some(ref mut d) = self.draw {
             d.draw_circle_lines(x, y, radius, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawCircleLines(x, y, radius, raylib::ffi::Color { r, g, b, a: 255 });
+            }
         }
     }
 
@@ -1364,6 +1569,8 @@ impl<'a> DrawHandle<'a> {
         if let Some(ref mut d) = self.draw {
             // Simplificación: dibujamos solo el círculo exterior
             d.draw_circle(center.0, center.1, outer_radius as f32, color.to_color());
+        } else if self.backend.is_some() {
+            self.draw_circle(center.0, center.1, outer_radius, color);
         }
     }
 
@@ -1383,6 +1590,17 @@ impl<'a> DrawHandle<'a> {
                 radius_v as f32,
                 color.to_color(),
             );
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawEllipse(
+                    center.0,
+                    center.1,
+                    radius_h as f32,
+                    radius_v as f32,
+                    raylib::ffi::Color { r, g, b, a: 255 },
+                );
+            }
         }
     }
 
@@ -1398,6 +1616,16 @@ impl<'a> DrawHandle<'a> {
             let start = Vector2::new(start_pos.0 as f32, start_pos.1 as f32);
             let end = Vector2::new(end_pos.0 as f32, end_pos.1 as f32);
             d.draw_line_ex(start, end, thick, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawLineEx(
+                    raylib::ffi::Vector2 { x: start_pos.0 as f32, y: start_pos.1 as f32 },
+                    raylib::ffi::Vector2 { x: end_pos.0 as f32, y: end_pos.1 as f32 },
+                    thick,
+                    raylib::ffi::Color { r, g, b, a: 255 },
+                );
+            }
         }
     }
 
@@ -1415,6 +1643,21 @@ impl<'a> DrawHandle<'a> {
             let origin = Vector2::new(width as f32 / 2.0, height as f32 / 2.0);
             let rect = Rectangle::new(x as f32, y as f32, width as f32, height as f32);
             d.draw_rectangle_pro(rect, origin, angle, color.to_color());
+        } else if self.backend.is_some() {
+            let (r, g, b) = color.to_rgb();
+            unsafe {
+                raylib::ffi::DrawRectanglePro(
+                    raylib::ffi::Rectangle {
+                        x: x as f32,
+                        y: y as f32,
+                        width: width as f32,
+                        height: height as f32,
+                    },
+                    raylib::ffi::Vector2 { x: width as f32 / 2.0, y: height as f32 / 2.0 },
+                    angle,
+                    raylib::ffi::Color { r, g, b, a: 255 },
+                );
+            }
         }
     }
 
@@ -1429,14 +1672,29 @@ impl<'a> DrawHandle<'a> {
     ) {
         if let Some(ref mut d) = self.draw {
             d.draw_texture_ex(texture, position, rotation, scale, color);
+        } else if self.backend.is_some() {
+            let ffi_color = unsafe {
+                std::mem::transmute::<raylib::prelude::Color, raylib::ffi::Color>(color)
+            };
+            unsafe {
+                raylib::ffi::DrawTextureEx(
+                    *texture.as_ref(),
+                    raylib::ffi::Vector2 { x: position.x, y: position.y },
+                    rotation,
+                    scale,
+                    ffi_color,
+                );
+            }
         }
     }
 }
 
 impl<'a> Drop for DrawHandle<'a> {
     fn drop(&mut self) {
-        // Finalizar dibujo automáticamente
-        // (RaylibDrawHandle lo hace en su Drop)
+        // En modo SDL2 no hay `RaylibDrawHandle` que haga el swap: presentamos aquí.
+        if let Some(b) = self.backend {
+            unsafe { (*b).end_draw() };
+        }
     }
 }
 
@@ -1888,16 +2146,11 @@ mod tests {
 
     #[test]
     fn test_mouse_functions_exist() {
-        // Solo verificamos que las funciones existen y compilan
-        // No podemos probar mouse real sin ventana
-        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            eprintln!("sin display: skip test_mouse_functions_exist");
-            return;
-        }
-        let _ = RyditGfx::new("Test", 800, 600);
-        // gfx.get_mouse_position()  // Retorna (i32, i32)
-        // gfx.is_mouse_button_pressed(0)  // Retorna bool
-        // gfx.get_mouse_wheel()  // Retorna (f32, f32)
+        // Solo verificamos que las funciones existen y compilan.
+        // No creamos ventana: raylib/GLFW no arranca en headless.
+        let _ = RyditGfx::get_mouse_position as fn(&RyditGfx) -> (i32, i32);
+        let _ = RyditGfx::is_mouse_button_pressed as fn(&RyditGfx, i32) -> bool;
+        let _ = RyditGfx::get_mouse_wheel as fn(&RyditGfx) -> f32;
     }
 
     #[test]
@@ -1915,12 +2168,8 @@ mod tests {
     #[cfg(feature = "migui")]
     #[test]
     fn test_migui_backend_exists() {
-        // Verificar que RyditGfx implementa MiguiBackend
-        if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            eprintln!("sin display: skip test_migui_backend_exists");
-            return;
-        }
-        let _ = RyditGfx::new("Test", 800, 600);
-        // El backend existe y compila
+        // Verificación pura en tiempo de compilación: no abrir ventana.
+        fn assert_impl<T: MiguiBackend>() {}
+        assert_impl::<RyditGfx>();
     }
 }

@@ -63,13 +63,10 @@ impl ViewportController {
 
     /// Maneja el input de mouse para mover el viewport (Pan) y Gizmos
     pub fn handle_input(&mut self, mouse_wheel: f32, is_mouse_down: bool, dx: i32, dy: i32) {
-        // Zoom con scroll
+        // Zoom con scroll (suave y acumulativo)
         if mouse_wheel != 0.0 {
-            if mouse_wheel > 0.0 {
-                self.zoom *= 1.1;
-            } else {
-                self.zoom /= 1.1;
-            }
+            self.zoom *= 1.1f32.powf(mouse_wheel);
+            self.zoom = self.zoom.clamp(0.1, 8.0);
         }
 
         // Paneo con botón medio (estilo motor profesional) o arrastre simple

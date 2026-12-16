@@ -168,6 +168,8 @@ fn render_migui_commands(d: &mut RaylibDrawHandle, commands: &[migui::DrawComman
                         *x1 as i32, *y1 as i32 + 1, *x2 as i32, *y2 as i32 + 1, c);
                 }
             }
+            // El viewport 3D requiere un RenderTexture2D; este demo solo dibuja
+            // la GUI 2D, así que se ignora el placeholder.
             migui::DrawCommand::DrawViewport3D { .. } => {}
         }
     }

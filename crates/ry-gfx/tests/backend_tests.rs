@@ -1,3 +1,4 @@
+use ry_gfx::backend_sdl2::Sdl2Backend;
 use sdl2::pixels::Color;
 
 #[test]

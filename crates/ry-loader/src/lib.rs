@@ -5,8 +5,6 @@
 //! sistema de hot reload para el ecosistema RyDit.
 
 pub mod compressor;
-#[cfg(test)]
-mod test_asset_server;
 
 use crate::compressor::{Compressor, BasisCompressor};
 

@@ -76,8 +76,16 @@ pub struct Sdl2Backend {
     /* COMENTADO: Requiere Canvas
     pub texture_creator: TextureCreator<sdl2::video::WindowContext>,
     */
-    /// Fuente SDL2_ttf (opcional)
-    pub font: Option<FontFFI>,
+    /// Fuente SDL2_ttf cargada por tamaño en px (opcional)
+    pub fonts: std::collections::HashMap<i32, FontFFI>,
+    /// Ruta de la fuente del sistema (para cargar tamaños bajo demanda)
+    pub font_path: Option<String>,
+    /// Cache de texturas de texto (texto, tamaño, color) -> textura GL
+    pub text_cache: std::collections::HashMap<(String, u16, u8, u8, u8), raylib::ffi::Texture2D>,
+    /// Bandera de cierre real (Quit o ESC)
+    pub should_close: bool,
+    /// Instante de creación (para animar escenas 3D del viewport)
+    pub start_time: std::time::Instant,
 }
 
 impl Sdl2Backend {
@@ -160,20 +168,57 @@ impl Sdl2Backend {
         let texture_creator = window.texture_creator();
         */
 
-        // Inicializar SDL2_ttf (opcional, sin font por defecto)
-        let font = match FontFFI::init() {
+        // Inicializar SDL2_ttf y autodetectar una fuente del sistema.
+        // Sin fuente, el HUD del editor cae en rectángulos placeholder.
+        let mut fonts: std::collections::HashMap<i32, FontFFI> =
+            std::collections::HashMap::new();
+        let mut font_path: Option<String> = None;
+
+        match FontFFI::init() {
             Ok(_) => {
                 println!("[SDL2-BACKEND]: SDL2_ttf inicializado");
-                None // Font se carga bajo demanda
+
+                const FONT_CANDIDATES: &[&str] = &[
+                    // Termux/Infinix primero: TTF reales en $PREFIX.
+                    "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+                    "/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+                    // Android (Redmi Note 8).
+                    "/system/fonts/Roboto-Regular.ttf",
+                    "/system/fonts/DroidSans.ttf",
+                    "/system/fonts/NotoSans-Regular.ttf",
+                    // Desktop Linux / Windows / macOS.
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                    "C:/Windows/Fonts/arial.ttf",
+                    "/Library/Fonts/Arial.ttf",
+                ];
+
+                for path in FONT_CANDIDATES {
+                    if !std::path::Path::new(path).exists() {
+                        continue;
+                    }
+                    match FontFFI::load(path, 16) {
+                        Ok(f) => {
+                            fonts.insert(16, f);
+                            font_path = Some((*path).to_string());
+                            println!("[SDL2-BACKEND]: Fuente cargada: {}", path);
+                            break;
+                        }
+                        Err(e) => println!("[SDL2-BACKEND]: Fuente no cargada {}: {}", path, e),
+                    }
+                }
+
+                if font_path.is_none() {
+                    println!("[SDL2-BACKEND]: Sin fuente TTF del sistema (texto en placeholder)");
+                }
             }
             Err(e) => {
                 println!("[SDL2-BACKEND]: SDL2_ttf no disponible: {}", e);
-                None
             }
-        };
+        }
 
         println!("[SDL2-BACKEND]: Ventana creada {}x{}", width, height);
-        println!("[SDL2-BACKEND]: OpenGL contexto 3.3 Core");
+        println!("[SDL2-BACKEND]: OpenGL contexto 3.3 Compatibility");
         println!("[SDL2-BACKEND]: VSync activado");
         println!("[SDL2-BACKEND]: SDL2_image inicializado (PNG, JPG)");
 
@@ -190,7 +235,11 @@ impl Sdl2Backend {
             title: title.to_string(),
             gl_context: Some(gl_context),
             // texture_creator,
-            font,
+            fonts,
+            font_path,
+            text_cache: std::collections::HashMap::new(),
+            should_close: false,
+            start_time: std::time::Instant::now(),
         };
 
         // INICIALIZACIÓN CRÍTICA OPENGL + RLGL
@@ -210,54 +259,55 @@ impl Sdl2Backend {
         Ok(backend)
     }
 
-    /// Procesar eventos SDL2 (debe llamarse en cada frame)
+    /// Procesar eventos SDL2 (debe llamarse en cada frame).
+    ///
+    /// Devuelve `true` cuando la ventana debe cerrarse (Quit o ESC).
+    /// Todos los eventos (teclado, mouse, rueda) pasan por `InputState`.
     pub fn procesar_eventos(&mut self) -> bool {
         // Limpiar eventos del frame anterior
         self.input.limpiar_frame();
 
-        let mut should_close = false;
+        let mut close_requested = false;
 
         // Procesar eventos
         for event in self.event_pump.poll_iter() {
-            match event {
+            match &event {
                 Event::Quit { .. } => {
-                    should_close = true;
+                    close_requested = true;
                 }
                 Event::KeyDown {
-                    keycode: Some(keycode),
+                    keycode: Some(Keycode::Escape),
                     repeat: false,
                     ..
                 } => {
-                    self.input.teclas.insert(keycode, true);
-                    self.input.teclas_pressionadas_frame.push(keycode);
-
-                    // ESC cierra la ventana
-                    if keycode == Keycode::Escape {
-                        should_close = true;
-                    }
-                }
-                Event::KeyUp {
-                    keycode: Some(keycode),
-                    ..
-                } => {
-                    self.input.teclas.insert(keycode, false);
+                    // ESC cierra la ventana (comportamiento de todos los demos)
+                    close_requested = true;
                 }
                 Event::Window {
                     win_event: sdl2::event::WindowEvent::Resized(w, h),
                     ..
                 } => {
-                    self.width = w;
-                    self.height = h;
-                    // Actualizar viewport en rlgl
+                    self.width = *w;
+                    self.height = *h;
+                    // Actualizar viewport y framebuffer interno de rlgl
                     unsafe {
-                        raylib::ffi::rlViewport(0, 0, w as i32, h as i32);
+                        raylib::ffi::rlViewport(0, 0, *w, *h);
+                        raylib::ffi::rlSetFramebufferWidth(*w as i32);
+                        raylib::ffi::rlSetFramebufferHeight(*h as i32);
                     }
                 }
                 _ => {}
             }
+
+            // Estado de input unificado (teclas, mouse y rueda)
+            self.input.procesar_evento(&event);
         }
 
-        should_close
+        if close_requested {
+            self.should_close = true;
+        }
+
+        self.should_close
     }
 
     /// Iniciar frame de renderizado
@@ -281,8 +331,7 @@ impl Sdl2Backend {
 
     /// Verificar si la ventana debe cerrarse
     pub fn should_close(&self) -> bool {
-        // SDL2 no tiene un método directo, usamos una bandera
-        false // El cierre se maneja en procesar_eventos()
+        self.should_close
     }
 
     /// Obtener estado de una tecla (por nombre RyDit)
@@ -308,68 +357,267 @@ impl Sdl2Backend {
         self.draw_rect_old(x, y, w, h, r, g, b);
     }
 
-    /// Dibujar círculo (aproximación con rectángulos)
+    /// Dibujar círculo (rlgl/rshapes sobre el contexto SDL2)
     pub fn draw_circle(&mut self, cx: i32, cy: i32, radius: i32, r: u8, g: u8, b: u8) {
-        // Círculo simple usando fill_rect
-        let diameter = radius * 2;
-        self.set_draw_color(Color::RGB(r, g, b));
-        let rect = Rect::new(cx - radius, cy - radius, diameter as u32, diameter as u32);
-        self.fill_rect(rect);
+        unsafe {
+            raylib::ffi::DrawCircle(
+                cx,
+                cy,
+                radius as f32,
+                raylib::ffi::Color { r, g, b, a: 255 },
+            );
+        }
     }
 
     /// Cargar fuente SDL2_ttf
     pub fn load_font(&mut self, path: &str, size: i32) -> Result<(), String> {
         let font = FontFFI::load(path, size)?;
-        self.font = Some(font);
+        self.fonts.insert(size, font);
+        self.font_path = Some(path.to_string());
         println!("[SDL2-BACKEND]: Fuente cargada: {} ({}px)", path, size);
         Ok(())
     }
 
-    /// Dibujar texto con SDL2_ttf
-    /// Dibujar texto con SDL2_ttf (Legado - requiere Canvas para dibujo directo)
-    pub fn draw_text_old(&mut self, text: &str, x: i32, y: i32, _size: u16, r: u8, g: u8, b: u8) {
-        // Verificar que tenemos una fuente cargada
-        let font = match &self.font {
-            Some(f) => f,
-            None => {
-                // Fallback: dibujar rectángulo placeholder
-                let width = text.len() as i32 * 10;
-                self.draw_rect_old(x, y, width, 16, r, g, b);
-                return;
+    /// Obtener (o cargar bajo demanda) la fuente para un tamaño dado
+    fn font_for_size(&mut self, size: i32) -> Option<&FontFFI> {
+        let size = size.max(6);
+        if !self.fonts.contains_key(&size) {
+            let path = self.font_path.clone()?;
+            match FontFFI::load(&path, size) {
+                Ok(f) => {
+                    self.fonts.insert(size, f);
+                }
+                Err(e) => {
+                    eprintln!("[SDL2-BACKEND]: No se pudo cargar fuente {}px: {}", size, e);
+                    return None;
+                }
             }
-        };
+        }
+        self.fonts.get(&size)
+    }
 
-        // Renderizar texto a superficie (usar Blended para alpha correcto)
+    /// Crear/cachear la textura GL de un texto TTF.
+    ///
+    /// SDL2_ttf rasteriza a una superficie RGBA; la subimos a GPU con
+    /// `LoadTextureFromImage` (rlgl) y se dibuja con el pipeline 2D actual.
+    fn text_texture(
+        &mut self,
+        text: &str,
+        size: u16,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> Option<raylib::ffi::Texture2D> {
+        let key = (text.to_string(), size, r, g, b);
+        if let Some(tex) = self.text_cache.get(&key) {
+            return Some(*tex);
+        }
+
+        let font = self.font_for_size(size as i32)?;
         let surface_ptr = match font.render_text_blended(text, r, g, b) {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("[SDL2-BACKEND]: Error renderizando texto: {}", e);
-                return;
+                return None;
             }
         };
 
-        unsafe {
-            // Crear wrapper Surface alrededor del raw pointer
-            // La superficie será liberada cuando el wrapper se dropee
-            let _sdl_surface = Surface::from_ll(surface_ptr as *mut sdl2::sys::SDL_Surface);
+        let texture = unsafe {
+            // La superficie original de TTF se libera al dropear este wrapper
+            let surface = Surface::from_ll(surface_ptr as *mut sdl2::sys::SDL_Surface);
 
-            /* COMENTADO: Requiere Canvas
-            // Crear textura desde superficie
-            let texture = match self.texture_creator.create_texture_from_surface(&_sdl_surface) {
-                Ok(t) => t,
-                Err(e) => {
-                    eprintln!("[SDL2-BACKEND]: Error creando textura: {}", e);
-                    return;
-                }
+            // Normalizar a RGBA8888 (raylib espera R8G8B8A8 en memoria)
+            let converted = sdl2::sys::SDL_ConvertSurfaceFormat(
+                surface.raw(),
+                sdl2::pixels::PixelFormatEnum::ABGR8888 as u32,
+                0,
+            );
+            if converted.is_null() {
+                return None;
+            }
+            let converted = Surface::from_ll(converted);
+            let raw = converted.raw();
+            let (w, h, pitch) = ((*raw).w, (*raw).h, (*raw).pitch);
+            let row_bytes = (w * 4) as usize;
+
+            let mut image = raylib::ffi::Image {
+                data: std::ptr::null_mut(),
+                width: w,
+                height: h,
+                mipmaps: 1,
+                format: raylib::ffi::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32,
             };
 
-            // Obtener dimensiones de la textura (usar query())
-            let query = texture.query();
-            let dst_rect = Rect::new(x, y, query.width, query.height);
-            let _ = self.canvas.copy(&texture, None, dst_rect);
-            */
-            
-            // TODO: Implementar renderizado de texto vía rlgl (texturas OpenGL)
+            if pitch as usize == row_bytes {
+                image.data = (*raw).pixels;
+                raylib::ffi::LoadTextureFromImage(image)
+            } else {
+                // Repack de filas si SDL añade padding
+                let mut packed = vec![0u8; row_bytes * h as usize];
+                for row in 0..h as usize {
+                    let src = ((*raw).pixels as *const u8).add(row * pitch as usize);
+                    let dst = packed.as_mut_ptr().add(row * row_bytes);
+                    std::ptr::copy_nonoverlapping(src, dst, row_bytes);
+                }
+                image.data = packed.as_mut_ptr() as *mut _;
+                raylib::ffi::LoadTextureFromImage(image)
+            }
+        };
+
+        if texture.id == 0 {
+            return None;
+        }
+
+        // Límite de cache: al llegar al tope, libera texturas antiguas
+        if self.text_cache.len() >= 512 {
+            for (_, old) in self.text_cache.drain() {
+                unsafe { raylib::ffi::UnloadTexture(old) };
+            }
+        }
+
+        self.text_cache.insert(key, texture);
+        Some(texture)
+    }
+
+    /// Dibujar texto con SDL2_ttf + rlgl (sin Canvas)
+    pub fn draw_text_old(&mut self, text: &str, x: i32, y: i32, size: u16, r: u8, g: u8, b: u8) {
+        if text.is_empty() {
+            return;
+        }
+
+        if let Some(texture) = self.text_texture(text, size, r, g, b) {
+            unsafe {
+                raylib::ffi::DrawTexture(
+                    texture,
+                    x,
+                    y,
+                    raylib::ffi::Color {
+                        r: 255,
+                        g: 255,
+                        b: 255,
+                        a: 255,
+                    },
+                );
+            }
+            return;
+        }
+
+        // Fallback: bloque sólido del ancho aproximado del texto
+        let width = text.chars().count() as i32 * (size as i32 / 2).max(4);
+        self.draw_rect_old(x, y, width, (size as i32).max(8), r, g, b);
+    }
+
+    /// Renderiza una escena 3D dentro de un `RenderTexture2D` y la compone sobre
+    /// el framebuffer principal.
+    ///
+    /// Esto demuestra que el pipeline 3D de raylib (rlgl) funciona sobre el
+    /// contexto OpenGL creado por SDL2, **sin** `InitWindow`:
+    /// - `BeginTextureMode` actualiza `CORE.Window.currentFbo`, que es lo que
+    ///   `BeginMode3D` usa para calcular el aspect ratio.
+    /// - `EndTextureMode` intenta restaurar el viewport usando
+    ///   `CORE.Window.render` (0 sin `InitWindow`), así que restauramos a mano
+    ///   el estado 2D (viewport + matrices) antes de componer la textura.
+    pub fn draw_viewport_3d(
+        &mut self,
+        target: &raylib::ffi::RenderTexture2D,
+        rect: Rect,
+        pan_x: f32,
+        pan_y: f32,
+        zoom: f32,
+        grid_enabled: bool,
+    ) {
+        let zoom = zoom.clamp(0.1, 8.0);
+        let elapsed = self.start_time.elapsed().as_secs_f32();
+        let angle = elapsed * 40.0;
+
+        unsafe {
+            // ---------- 1. Render 3D -> textura ----------
+            raylib::ffi::BeginTextureMode(*target);
+            raylib::ffi::ClearBackground(raylib::ffi::Color { r: 24, g: 26, b: 32, a: 255 });
+
+            // Cámara orbital simple controlada por el paneo del viewport
+            let orbit = pan_x * 0.01;
+            let distance = 6.0 / zoom;
+            let camera = raylib::ffi::Camera3D {
+                position: raylib::ffi::Vector3 {
+                    x: orbit.sin() * distance,
+                    y: 3.0 / zoom + pan_y * 0.01,
+                    z: orbit.cos() * distance,
+                },
+                target: raylib::ffi::Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+                up: raylib::ffi::Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+                fovy: 50.0,
+                projection: raylib::ffi::CameraProjection::CAMERA_PERSPECTIVE as i32,
+            };
+
+            raylib::ffi::BeginMode3D(camera);
+
+            if grid_enabled {
+                raylib::ffi::DrawGrid(20, 1.0);
+            }
+
+            // Cubo giratorio (primitiva pura de rlgl: no requiere rcore)
+            raylib::ffi::rlPushMatrix();
+            raylib::ffi::rlTranslatef(0.0, 0.8, 0.0);
+            raylib::ffi::rlRotatef(angle, 0.0, 1.0, 0.0);
+            raylib::ffi::DrawCube(
+                raylib::ffi::Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+                1.2,
+                1.2,
+                1.2,
+                raylib::ffi::Color { r: 90, g: 160, b: 255, a: 255 },
+            );
+            raylib::ffi::DrawCubeWires(
+                raylib::ffi::Vector3 { x: 0.0, y: 0.0, z: 0.0 },
+                1.2,
+                1.2,
+                1.2,
+                raylib::ffi::Color { r: 210, g: 225, b: 255, a: 255 },
+            );
+            raylib::ffi::rlPopMatrix();
+
+            // Esfera de referencia al lado
+            raylib::ffi::DrawSphere(
+                raylib::ffi::Vector3 { x: 2.0, y: 0.6, z: 0.0 },
+                0.6,
+                raylib::ffi::Color { r: 255, g: 120, b: 90, a: 255 },
+            );
+
+            raylib::ffi::EndMode3D();
+            raylib::ffi::EndTextureMode();
+
+            // ---------- 2. Restaurar estado 2D del framebuffer principal ----------
+            raylib::ffi::rlViewport(0, 0, self.width, self.height);
+            raylib::ffi::rlSetFramebufferWidth(self.width);
+            raylib::ffi::rlSetFramebufferHeight(self.height);
+            raylib::ffi::rlMatrixMode(raylib::ffi::RL_PROJECTION as i32);
+            raylib::ffi::rlLoadIdentity();
+            raylib::ffi::rlOrtho(0.0, self.width as f64, self.height as f64, 0.0, 0.0, 1.0);
+            raylib::ffi::rlMatrixMode(raylib::ffi::RL_MODELVIEW as i32);
+            raylib::ffi::rlLoadIdentity();
+
+            // ---------- 3. Componer la textura (flip vertical) ----------
+            let source = raylib::ffi::Rectangle {
+                x: 0.0,
+                y: 0.0,
+                width: target.texture.width as f32,
+                height: -(target.texture.height as f32),
+            };
+            let dest = raylib::ffi::Rectangle {
+                x: rect.x as f32,
+                y: rect.y as f32,
+                width: rect.w as f32,
+                height: rect.h as f32,
+            };
+            let origin = raylib::ffi::Vector2 { x: 0.0, y: 0.0 };
+            raylib::ffi::DrawTexturePro(
+                target.texture,
+                source,
+                dest,
+                origin,
+                0.0,
+                raylib::ffi::Color { r: 255, g: 255, b: 255, a: 255 },
+            );
         }
     }
 
@@ -403,37 +651,21 @@ impl Sdl2Backend {
                 }
                 migui::DrawCommand::DrawViewport3D { id, rect } => {
                     if let Some(vp) = viewports.viewports.get_mut(id) {
-                        // 1. Iniciar modo textura en Raylib (vía FFI para evitar necesidad de RaylibHandle)
-                        // Esto asume que el contexto OpenGL es el mismo.
-                        unsafe {
-                            raylib::ffi::BeginTextureMode(vp.target);
-                            raylib::ffi::ClearBackground(raylib::ffi::Color { r: 30, g: 30, b: 35, a: 255 });
-                            
-                            // --- DIBUJO RAYLIB (Fusión) ---
-                            // Aquí se inyectan comandos de raylib::ffi
-                            if vp.grid_enabled {
-                                // Dibujar grid minimalista vía FFI
-                                let grid_color = raylib::ffi::Color { r: 60, g: 60, b: 70, a: 100 };
-                                raylib::ffi::DrawLine(0, (vp.height/2) as i32, vp.width as i32, (vp.height/2) as i32, grid_color);
-                            }
-                            
-                            raylib::ffi::EndTextureMode();
-                        }
+                        // Render 3D real (primitivas rlgl) + composición de la textura
+                        let (pan_x, pan_y, zoom, grid) =
+                            (vp.pan_x, vp.pan_y, vp.zoom, vp.grid_enabled);
+                        let target = vp.target;
+                        let srect = Rect::new(
+                            rect.x as i32,
+                            rect.y as i32,
+                            rect.w as u32,
+                            rect.h as u32,
+                        );
+                        self.draw_viewport_3d(&target, srect, pan_x, pan_y, zoom, grid);
 
-                        // 2. Puente: Dibujar el buffer de Raylib en SDL2
-                        // En un sistema con contexto compartido, podemos usar la ID de textura de Raylib directamente.
-                        // Para esta implementación, usaremos un rectángulo de color como "zona de influencia"
-                        // hasta que el sistema de FFI esté 100% linkeado con la 6.0.
-                        let r = Rect::new(rect.x as i32, rect.y as i32, rect.w as u32, rect.h as u32);
-                        self.set_draw_color(sdl2::pixels::Color::RGB(40, 40, 50));
-                        self.fill_rect(r);
-                        
                         // Borde del viewport
                         self.set_draw_color(sdl2::pixels::Color::RGB(100, 100, 255));
-                        self.draw_rect(r);
-                        
-                        // Etiqueta del viewport
-                        self.draw_text_old(&format!("Viewport: {}", id), rect.x as i32 + 5, rect.y as i32 + 5, 12, 100, 100, 255);
+                        self.draw_rect(srect);
                     }
                 }
             }

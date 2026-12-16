@@ -200,10 +200,8 @@ pub fn draw_particles<'a>(gfx: &mut ry_gfx::RyditGfx) {
 /// ✅ v0.10.4: Dibujar partículas con DrawHandle existente (para integrar con RenderQueue)
 pub fn draw_particles_with_handle<'a>(d: &mut ry_gfx::DrawHandle) {
     PARTICLES.with(|p| {
-        let system = p.borrow();
-        if let Some(ref mut rd) = d.draw {
-            system.draw(rd);
-        }
+        let mut system = p.borrow_mut();
+        d.draw_particles_system(&mut system);
     });
 }
 
@@ -211,9 +209,7 @@ pub fn draw_particles_with_handle<'a>(d: &mut ry_gfx::DrawHandle) {
 pub fn draw_particles_with_handle_velocity<'a>(d: &mut ry_gfx::DrawHandle, max_speed: f32) {
     PARTICLES.with(|p| {
         let system = p.borrow();
-        if let Some(ref mut rd) = d.draw {
-            system.draw_with_velocity(rd, max_speed);
-        }
+        d.draw_particles_velocity(&system, max_speed);
     });
 }
 

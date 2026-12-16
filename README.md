@@ -1,94 +1,57 @@
-# 🛡️ Ry-Dit
+# 🛡️ Ry-Dit: Motor de Desarrollo Híbrido (v0.30.0)
 
-**Motor de juegos 2D + lenguaje de scripting `.rydit`, escrito en Rust y diseñado para Termux/Android (gama baja, low-end first).**
+**Ry-Dit** es un motor de desarrollo universal diseñado para la máxima modularidad y portabilidad. Su arquitectura de **Ensamblador Maestro** permite orquestar subsistemas independientes (física, partículas, animación) bajo un núcleo híbrido que combina la gestión de sistema de **SDL2** con la potencia visual de **RLGL**.
 
-[![CI](https://github.com/lapumlbb18-blip/Ry-dit/actions/workflows/ci.yml/badge.svg)](https://github.com/lapumlbb18-blip/Ry-dit/actions/workflows/ci.yml)
+## 🚀 Estado actual: v0.30.0 (núcleo multiplataforma)
 
-`v0.27.0 (en curso)` · 25 crates · ~79,000 líneas Rust · **586 tests: 575 ✓ / 0 ✗ / 11 ignored**
+- **Compila en Linux, Windows y macOS** (CI GitHub Actions).
+- **Gameloop unificado**: `rydit-rs`, editor y demos sobre `SDL2 + RLGL + events-ry`.
+- **Audio procedural**: `SDL2_mixer` + WAV en memoria + `ensure_pulseaudio()` en Termux.
+- **Input robusto**: ventana de gracia 150 ms para teclado Android sin `KeyRepeat`.
+- **Assets reales**: carga PNG con `Assets::load_texture_from_path` y dibujo con `DrawTexturePro`.
+- **3D funcional**: `ry3d-gfx` sobre SDL2 dentro de `RenderTexture2D`/FBO (validado en binario/editor).
 
----
+### ✅ Demos refrescados (metodología actual)
+- `demo_cañon_sprite` — carga de 3 PNG reales (`visha/`) + self-check.
+- `demo_cañon_sprite_full` — jugable: sprites + audio procedural + gracia 150 ms.
+- `demo_transitions` — parte `ry_gfx::transitions` (19 transiciones) sobre rlgl.
+- `demo_effects` — parte `ry_anim::effects` (neon/blur/bloom/trails/morph) sobre rlgl.
 
-## Pilares funcionales
+## 🏗️ Arquitectura de Ensamblado
+1. **Núcleo (`ry-core`)**: trait `RyditModule` y registro de orquestación.
+2. **Módulos**: física, partículas, animación, audio, input como piezas independientes.
+3. **Ensambladores (`ry-rs`/`ry-editor`)**: consumen el registro y montan la app.
 
-| Pilar | Estado | Detalle |
-|-------|--------|---------|
-| **Render** | ✅ | SDL2 + RLGL con batch flush sin parpadeo, GPU instancing, FSR 1.0 |
-| **Input** | ✅ | Teclado/mouse con ventana de gracia 150ms (Termux-X11) + **gamepads SDL2** (dead zones, rumble, hotplug) |
-| **Audio** | ✅ | SDL2_mixer + PulseAudio + sonidos procedurales 8-bit |
-| **Texto/TUI** | 🔄 | Fuentes TTF (ab_glyph + SDL2_ttf), widgets TUI estilo bubbletea |
-| **HUDs/UI** | 🔄 | Health bars, paneles, menús (migui) |
-| **Assets** | 🔄 | Pipeline PNG/TTF con tipos fuertes (AssetServer) |
+## 📁 Estructura Principal
+- `crates/ry-core`: sistema universal RY y ensamblador.
+- `crates/ry-editor`: editor con orquestación de módulos.
+- `crates/ry-gfx`: backend gráfico SDL2 + RLGL + audio mixer + transiciones.
+- `crates/ry-rs`: módulos, demos y lógica de alto nivel.
+- `crates/events-ry`: input unificado (SDL2/raylib/mock).
+- `crates/ry-input`: input map configurable + gracia.
+- `crates/ry-anim`: efectos/animación.
+- `crates/ry3d-gfx`: primitivas 3D sobre rlgl.
 
-## Inicio rápido
-
+## 🛠️ Ejecutar (Termux / Linux)
 ```bash
-# Requisitos (Termux)
-pkg install rust clang SDL2 SDL2_image SDL2_ttf SDL2_mixer raylib x11-repo
+# Carga de assets (smoke)
+SDL_VIDEODRIVER=offscreen RYDIT_DEMO_FRAMES=3 cargo run -p ry-rs --release --bin demo_cañon_sprite
 
-# Compilar (siempre release para builds finales)
-cargo build --release
+# Jugable (audio + gracia)
+cargo run -p ry-rs --release --bin demo_cañon_sprite_full
 
-# Demo principal
-./target/release/rydit-rs
-
-# Demo de gamepad (panel de botones + ejes + rumble)
-./target/release/demo_gamepad
-
-# Demo TUI
-./target/release/demo_tui
-
-# Tests del workspace (verde = 0 fallos)
-cargo test --workspace --no-fail-fast -j 4
+# Efectos / transiciones
+cargo run -p ry-rs --release --bin demo_effects
+cargo run -p ry-rs --release --bin demo_transitions
 ```
 
-Guía completa: **[GUIA_USUARIO.md](GUIA_USUARIO.md)** · Ruta de desarrollo: **[ROADMAP.md](ROADMAP.md)**
+Variables útiles: `RYDIT_DEMO_FRAMES`, `RYDIT_NO_AUDIO=1`, `RYDIT_VISHA_DIR`, `SDL_VIDEODRIVER=offscreen`.
 
-## Estructura
-
-```
-crates/
-├── ry-core / ry-god        # Núcleo y Ensamblador (ModuleRegistry)
-├── ry-rs                   # Puerta principal: prelude, RybotEngine, demos, TUI
-├── ry-backend / ry-gfx     # Ventana+GL (SDL2/RLGL), render queue, audio, HUD
-├── events-ry / ry-input    # Input unificado 3 capas: teclado, mouse, gamepad
-├── ry-lexer / ry-parser    # Front-end del lenguaje .rydit
-├── ry-anim / ry-physics    # Animación (12 principios Disney) y física
-├── migui                   # UI inmediata (paneles, menús, fuentes ab_glyph)
-└── ry-loader / ry-config   # Assets tipados y configuración
-```
-
-## Memoria procedural (nuevo)
-
-Los tests del workspace se registran por versión en **`ry-memory/`** como YAML:
-
-```
-ry-memory/
-├── raw-test-output.txt   # log crudo de cargo test (local)
-├── test-report.yaml      # reporte estructurado: suites, tests, fallos
-└── parse_cargo_test.py   # parser reproducible crudo → YAML
-```
-
-Este registro es **memoria procedimental**: permite que un modelo de IA (local o nube) sepa en segundos el estado real del motor sin releer 79k líneas. Cada versión congelada = un snapshot de memoria.
-
-## Camino de IA local
-
-Ry-Dit no compite con editores de escritorio (Godot/Bevy): su alcance es **SDK de motor + memoria + bot**.
-
-1. **Registros por versión** en `ry-memory/` (hecho) — el insumo de entrenamiento y de contexto.
-2. **MCPs de código** — servidores `mcp-tests` (lee YAMLs), `mcp-build` (cargo test/build), `mcp-arch` (grafo de crates).
-3. **Modelo propio** — fine-tune en Google Colab con bases de Rust + los registros Ry-Dit, sin contexto innecesario.
-4. **SDK con bot** — binario `rydit` con agentes (nube y locales) que ciclan: leer roadmap → editar → `cargo test` → regenerar YAML.
-
-## Roadmap resumido
-
-| Versión | Foco | Estado |
-|---------|------|--------|
-| v0.24–v0.26 | Ensamblador, input Termux, audio+render | ✅ |
-| **v0.27.0** | TUI, Joysticks, Texto, HUDs, Assets, CI | 🔄 50% (TUI ✅ Joysticks ✅ tests ✅ CI 🔄) |
-| v0.28.0 | Memoria procedural + MCPs | ⏳ |
-| v0.29.0 | Modelo local (Colab) + SDK `rydit agent` | ⏳ |
-| v1.0.0 | Motor universal estable | ⏳ |
+## 🗺️ Próximos pasos
+- Refrezcar demos legacy de `pendientes_importantes/` (touch/gamepad/3D) al gameloop actual.
+- Empaquetar assets en `assets/` y unificar resolvers de fuentes por plataforma.
+- Publicar crates en orden (`ry-config` → `ry-input` → `events-ry` → `ry-gfx` → ...).
+- Paridad de runtime desktop (fuentes, audio, empaquetado).
 
 ---
-
-**Filosofía**: *Modularidad Extrema, Control Total.* Un motor para ensamblar el futuro del desarrollo híbrido — con memoria propia.
+**Filosofía**: *Modularidad Extrema, Control Total.*

@@ -1,6 +1,6 @@
 [package]
 name = "ry-lexer"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Zero-copy lexer with lifetimes for Ry"
 license = "MIT"

@@ -125,7 +125,15 @@ fn run_gfx_mode(script: &str) {
     let mut executor = Executor::nuevo();
     let mut funcs: std::collections::HashMap<String, (Vec<String>, Vec<lizer::Stmt>)> =
         std::collections::HashMap::new();
-    let mut gfx = RyditGfx::new("Ry-Dit", 800, 600);
+    // v0.26: el modo gfx también usa el backend SDL2 + RLGL (funciona en Termux/X11
+    // sin GLFW); el dibujo 2D se enruta por rlgl a través de `DrawHandle`.
+    let mut gfx = match RyditGfx::new_with_sdl2("Ry-Dit v0.26.0 (SDL2 + RLGL)", 800, 600) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("[ERROR] No se pudo iniciar el backend SDL2: {}", e);
+            return;
+        }
+    };
     gfx.set_target_fps(60);
 
     // Lexer + Parser (AST) - ✅ v0.10.2: Usar caching
@@ -158,7 +166,14 @@ fn run_migui_mode(script: &str) {
     let mut funcs: std::collections::HashMap<String, (Vec<String>, Vec<lizer::Stmt>)> =
         std::collections::HashMap::new();
     let mut gui = Migui::new();
-    let mut gfx = RyditGfx::new("RyDit migui v0.4.1", 800, 600);
+    // v0.26: usar el backend SDL2 + RLGL compartido con el editor y los demos
+    let mut gfx = match RyditGfx::new_with_sdl2("RyDit migui v0.26.0 (SDL2 + RLGL)", 800, 600) {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("[ERROR] No se pudo iniciar el backend SDL2: {}", e);
+            return;
+        }
+    };
     gfx.set_target_fps(60);
 
     // Lexer + Parser (AST) - ✅ v0.10.2: Usar caching

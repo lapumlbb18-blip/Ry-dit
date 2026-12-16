@@ -168,9 +168,7 @@ pub struct Sdl2Core {
     pub mouse: MouseState,
     pub texture_creator: std::rc::Rc<TextureCreator<sdl2::video::WindowContext>>,
     pub font: Option<TtfFont>,
-    pub width: i32,
-    pub height: i32,
-    pub sdl: sdl2::Sdl,
+    pub width: i32, pub height: i32,
 }
 
 impl Sdl2Core {
@@ -197,17 +195,17 @@ impl Sdl2Core {
 
         let font = Self::load_system_font(std::rc::Rc::clone(&texture_creator));
 
-        Ok(Self { canvas, event_pump, mouse: MouseState::new(), texture_creator, font, width, height, sdl })
-    }
-
-    /// Obtener el subsystem de gamepads SDL2 (hotplug, botones, ejes, rumble)
-    pub fn game_controller(&self) -> Result<sdl2::GameControllerSubsystem, String> {
-        self.sdl.game_controller()
+        Ok(Self { canvas, event_pump, mouse: MouseState::new(), texture_creator, font, width, height })
     }
 
     fn load_system_font(tc: std::rc::Rc<TextureCreator<sdl2::video::WindowContext>>) -> Option<TtfFont> {
-        for path in &["/system/fonts/Roboto-Regular.ttf", "/system/fonts/DroidSans.ttf",
-                       "/data/data/com.termux/files/usr/share/fonts/DejaVuSans.ttf"] {
+        // Termux primero ($PREFIX/share/fonts/TTF), luego Android y desktop.
+        for path in &["/data/data/com.termux/files/usr/share/fonts/TTF/DejaVuSans.ttf",
+                       "/system/fonts/Roboto-Regular.ttf",
+                       "/system/fonts/DroidSans.ttf",
+                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                       "C:/Windows/Fonts/arial.ttf",
+                       "/Library/Fonts/Arial.ttf"] {
             if std::path::Path::new(path).exists() {
                 println!("[SDL2-TTF] Fuente: {}", path);
                 return Some(TtfFont::new((*path).into(), 16, tc));

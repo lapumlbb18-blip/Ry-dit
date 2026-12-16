@@ -132,21 +132,16 @@ pub fn animation_state_machine(_current_state: &str, _states: &[String], _state_
     json!({ "error": "Not implemented in legacy wrapper" })
 }
 
-pub fn animation_blend(a: f64, b: f64, factor: f64, duration: f64, t: f64) -> Value {
-    // Progreso normalizado 0..1 de la transición
-    let progress = if duration <= 0.0 {
-        if t >= 0.0 { 1.0 } else { 0.0 }
-    } else {
-        (t / duration).clamp(0.0, 1.0)
-    };
-    // Factor efectivo: factor de blend modulado por el avance de la transición
-    let effective = factor * progress;
-    let blended = a + (b - a) * effective;
+pub fn animation_blend(a: f64, b: f64, f: f64, d: f64, t: f64) -> Value {
+    let raw_progress = if d <= 0.0 { 1.0 } else { (t / d).clamp(0.0, 1.0) };
+    let blend_factor = raw_progress * f.clamp(0.0, 1.0);
+    let blended_progress = a * (1.0 - blend_factor) + b * blend_factor;
+
     json!({
-        "blended_progress": blended,
-        "blend_factor": effective,
-        "is_complete": progress >= 1.0,
-        "progress": progress,
+        "blended_progress": blended_progress,
+        "blend_factor": blend_factor,
+        "is_complete": raw_progress >= 1.0,
+        "progress": raw_progress,
     })
 }
 

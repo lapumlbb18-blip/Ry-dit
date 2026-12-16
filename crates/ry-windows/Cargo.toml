@@ -1,6 +1,6 @@
 [package]
 name = "ry-windows"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Unified window management for Ry-Dit — SDL2 + Raylib, multiplatform, configurable UI"
 license = "MIT"
@@ -12,8 +12,8 @@ keywords = ["window", "multiplatform", "sdl2", "raylib", "game-engine"]
 categories = ["game-development", "gui"]
 
 [dependencies]
-ry-gfx = { path = "../ry-gfx", optional = true }
-ry-input = { path = "../ry-input", optional = true }
+ry-gfx = { version = "0.10.9", path = "../ry-gfx", optional = true }
+ry-input = { version = "0.1.0", path = "../ry-input", optional = true }
 raylib = { version = "5.5.1", default-features = false, features = ["nobuild"], optional = true }
 sdl2 = { version = "0.37", features = ["ttf", "image", "mixer"], optional = true }
 

@@ -1,6 +1,6 @@
 [package]
 name = "ry-vm"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Bytecode VM for Ry"
 license = "MIT"
@@ -9,7 +9,7 @@ keywords = ["vm", "bytecode", "compiler", "ry", "game-engine"]
 categories = ["compilers", "game-engines", "virtual-machines"]
 
 [dependencies]
-ry-parser = { path = "../ry-parser", version = "0.1.0" }
+ry-parser = { path = "../ry-parser", version = "0.1.1" }
 
 [dev-dependencies]
 # Tests no requieren dependencias adicionales
