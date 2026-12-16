@@ -1,6 +1,6 @@
 # Ry-Dit - ROADMAP v0.30.0 → v1.0.0
 
-**Última actualización**: 2026-12-15
+**Última actualización**: 2026-12-16
 **Versión base**: v0.26.0 ✅ Audio + Render + Input Completo
 **Última versión cerrada**: v0.27.0 ✅ Texto, UI/CLI, 3D-SDL2 y robustez
 **Versión en curso**: v0.30.0 — núcleo multiplataforma + refresco de demos legacy + distribución
@@ -8,18 +8,18 @@
 
 ---
 
-## Contexto corregido — Infinix / 2026-12-15
+## Contexto corregido — Infinix / 2026-12-16
 
 | Dato | Estado |
 |------|--------|
 | Origen | Redmi Note 8 → movido a Infinix/Termux para reparación. |
 | Fuentes TTF | Presentes en `/data/data/com.termux/files/usr/share/fonts/TTF/` (DejaVu) y `/system/fonts/` (DroidSans/Roboto/Noto). |
-| CI | Ry-Dit ya compila en **Linux, Windows y macOS** en GitHub. El foco pasa de «compila el workspace» a «compila y corre cada demo en su plataforma». |
-| Tests del workspace | 563 passed, 0 failed: red de seguridad local, **no criterio de demo en CI**. |
+| CI | PR #1 con checks verdes en **Linux** (`CI` y `CI/CD`). macOS/Windows son experimentales y se omiten en PR; se ejecutan en push a main. El foco pasa de «compila el workspace» a «compila y corre cada demo en su plataforma». |
+| Tests del workspace | 563 passed, 0 failed, 11 ignored: red de seguridad local, **no criterio de demo en CI**. |
 | `pendientes_importantes/` | 53 `.rs` de la metodología anterior (canvas SDL2 directo / `RyditGfx` con raylib). Cantera de partes a refrezcar. |
 | Wine | `wine-stable` instalado en Termux; pendiente probar un `.exe` de demo. |
-| Git local | Este árbol **todavía no es repositorio git**: falta `git init` + `origin` + `commit` + `push origin main`. |
-| crates.io | Sin `~/.cargo/credentials.toml`; pendiente `cargo login` y `publish --dry-run`. |
+| Git / GitHub | Repo `git@github.com:lapumlbb18-blip/Ry-dit.git`, SSH verificado, `gh` autenticado. Sin force push: `main` y `stable/v0.27.0` en `3e3f74f`. PR #1 desde `infinix-v0.30-ci` (`39ff496`) → `main`, `OPEN/MERGEABLE/CLEAN`. Backup en `Downloads/Ry-dit_v0.30.0`. |
+| crates.io | Token en `~/.cargo/credentials.toml`. Publicados 10 crates; 10 quedaron pendientes por HTTP 429. |
 
 ### Demos refrescados en esta revisión
 
@@ -40,8 +40,10 @@ Los dos comparten título temático («efectos/transiciones»), pero ejercitan *
 | **Crates** | 25 |
 | **Orquestación** | ModuleRegistry dinámico (Core + Editor) ✅ |
 | **Compilación** | 0 errores en `cargo check -p ry-rs -p ry-editor --release --bins --examples`; `cargo test --workspace` compila todos los targets ✅ |
-| **Tests** | **563 passed, 0 failed** (`cargo test --workspace --release --no-fail-fast`) ✅ |
-| **Repositorio** | `github.com/lapumlbb18-blip/Ry-dit` (CI ✅ en 3 SO; árbol local Infinix sin `.git` aún 🟡) |
+| **Tests** | **563 passed, 0 failed, 11 ignored** (`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy cargo test --workspace --no-fail-fast`) ✅ |
+| **Repositorio** | `git@github.com:lapumlbb18-blip/Ry-dit.git`; SSH y `gh` verificados. PR #1 `OPEN/MERGEABLE/CLEAN` desde `infinix-v0.30-ci` (`39ff496`) ✅ |
+| **CI del PR** | `CI` y `CI/CD` en verde: build-linux 4m17s, smoke 4m9s (`demo_tui OK (vivo 8s)`), android 1m0s. macOS/Windows `skipping` en PR ✅ |
+| **Backup** | `Downloads/Ry-dit_v0.30.0` (1.1G) apuntando a `9b2162a`; excluye solo `target/release/build` ✅ |
 | **Fuentes TTF** | `$PREFIX/share/fonts/TTF` + `/system/fonts` detectadas por el resolver ✅ |
 | **Input Termux-X11** | WASD + Flechas + gracia 150 ms + rueda real ✅ |
 | **Audio** | SDL2_mixer + PulseAudio + procedural 8-bit ✅ |
@@ -53,8 +55,9 @@ Los dos comparten título temático («efectos/transiciones»), pero ejercitan *
 | **Assets** | PNG cargado y dibujado sobre SDL2; 3 PNG reales de `visha/` en los demos v0.30 ✅ |
 | **Demos v0.30** | `demo_cañon_sprite` (carga) y `demo_cañon_sprite_full` (audio + gracia) compilados ✅ |
 | **Demos refrescados** | `demo_transitions` y `demo_effects` portados desde `pendientes_importantes` al gameloop actual ✅ |
+| **Publicaciones crates.io** | 10 crates publicados (`ry-input`, `events-ry`, `ry-loader`, `ry-backend`, `migui`, `ry-gfx`, `ry-tilemap`, `ry3d-gfx`, `ry-script`, `ry-lexer`); 10 pendientes por 429 🟡 |
 | **Legacy pendientes** | 53 fuentes en `pendientes_importantes/`; inventario y refresco iterativo 🟡 |
-| **Multiplataforma** | Ry-Dit compila en Linux/Windows/macOS en GitHub CI ✅; paridad de runtime desktop pendiente 🟡 |
+| **Multiplataforma** | Linux validado en PR ✅; Windows/macOS experimentales (`skipping` en PR, `continue-on-error` en push) por link de SDL2/raylib 🟡 |
 | **TUI** | `demo_tui` compilado y probado ✅ (cerrado en v0.27) |
 | **Gamepad / Touch** | Backend SDL2 y API `gamepad::*` listos; binario Bluetooth no localizado 🟡 |
 | **Validación visual** | 4 self-checks por lectura de píxeles, offscreen/llvmpipe ✅ |
@@ -142,6 +145,25 @@ Nota: no hay servidor X ni Xvfb en el entorno de verificación; todo se probó c
 
 ---
 
+## Registro CI/PR — 2026-12-16
+
+| Dato | Resultado |
+|------|-----------|
+| PR | #1 — `infinix-v0.30-ci` → `main`, `OPEN/MERGEABLE/CLEAN` |
+| Sin force push | `main` y `stable/v0.27.0` siguen en `3e3f74f` |
+| Marcador / backup | `9b2162a`; `Downloads/Ry-dit_v0.30.0` (1.1G, sin `target/release/build`) |
+| Commit de fix | `39ff496` — smoke Xvfb con `x11`, `RUSTFLAGS` de raylib, PR solo Linux |
+| Local | `cargo check --workspace --release` 0 errores; tests 563 passed / 0 failed / 11 ignored |
+| `CI` (run `49778189431`) | Linux smoke **pass** 4m9s; `demo_tui OK (vivo 8s)`; macOS/Windows **skipping** |
+| `CI/CD` (run `49778188753`) | `build-linux` **pass** 4m17s; `build-android-aarch64` **pass** 1m0s; macOS/Windows **skipping** |
+| Fallos corregidos | OpenGL con `SDL_VIDEODRIVER=dummy` bajo Xvfb; `-lraylib` no encontrado; `LIB` de vcpkg; `UnloadModelAnimation` |
+| Exclusión temporal | `demo_gamepad.rs` fuera del smoke y del build en esta prueba |
+| Crates.io | 10 publicados; 10 pendientes tras HTTP 429 |
+
+**Próximo paso del roadmap**: reintegrar `demo_gamepad.rs` y añadir `demo_cañon_sprite`, `demo_effects` y `demo_transitions` al smoke; después refrescar los demos 3D desde `pendientes_importantes/` y reanudar publicaciones.
+
+---
+
 ## v0.30.0 — Núcleo multiplataforma + assets/audio/gracia (en curso)
 
 | Área | Estado | Detalle |
@@ -150,10 +172,10 @@ Nota: no hay servidor X ni Xvfb en el entorno de verificación; todo se probó c
 | Assets reales | ✅ | Los 3 PNG de `/storage/emulated/0/visha` (`Vertical Cannon Turret`, `Crate Projectile Sprite`, `Picsart...500`) se cargan con `Assets::load_texture_from_path` dentro del contexto GL de SDL2 y se dibujan con `DrawTexturePro`. |
 | Audio + gracia | ✅ | El demo jugable usa `AudioMixer` con WAV procedurales y `InputManager` con gracia de 150 ms, heredado de `demo_war_spacio_v2` y `demo_input_gracia`. |
 | Compilación desktop | ✅ | El núcleo compila en Linux, Windows y macOS (hito reportado). `ry-gfx/build.rs` enlaza SDL2 + extensiones + raylib de sistema. |
-| CI multiplataforma | ✅ | Según el hito del usuario, Ry-Dit ya compila en Linux/Windows/macOS en GitHub Actions. El criterio pasa a «cada demo compila y corre en su target», no `cargo test --workspace`. |
+| CI multiplataforma | ✅ / 🟡 | PR #1: Linux en verde (`CI` y `CI/CD`, smoke con `demo_tui` vivo 8s bajo Xvfb con `SDL_VIDEODRIVER=x11`). Windows/macOS se omiten en PR por linking experimental; se ejecutan en push a main. El criterio pasa a «cada demo compila y corre en su target», no `cargo test --workspace`. |
 | Fuentes por plataforma | ✅ / 🟡 | Verificado `Fuente cargada: .../usr/share/fonts/TTF/DejaVuSans.ttf` en `ry-gfx::backend_sdl2`; candidatos Termux/Android/Windows/macOS también en `migui` y `ry-backend`. Falta unificar los tres resolvers en un crate. |
 | Assets empaquetados | 🟡 | La ruta por defecto sigue siendo `visha/`; existe `RYDIT_VISHA_DIR` como override, pero los PNG aún no viven en el repo. |
-| Git / crates.io | 🟡 | Git con 2 commits locales y `origin` en SSH; llave ed25519 creada en este Infinix, pendiente de registrar en GitHub y pushear a rama nueva `infinix-v0.30` (sin force sobre `main`). `cargo publish --dry-run` pasa en `ry-config` y `ry-input`; `events-ry`/`ry-gfx` esperan esas publicaciones. Sin `cargo login`. |
+| Git / crates.io | ✅ / 🟡 | SSH y `gh` autenticados; ramas `infinix-v0.30` (`9b2162a`) e `infinix-v0.30-ci` (`39ff496`) pusheadas; PR #1 `OPEN/MERGEABLE/CLEAN` sin force push. `main`/`stable/v0.27.0` en `3e3f74f`; backup en `Downloads/Ry-dit_v0.30.0`. Token de crates.io activo: 10 publicados, 10 pendientes por 429. |
 | Demos legacy | 🟡 | 53 fuentes en `pendientes_importantes/`; se refrezcan por partes (`transitions`, `effects`, …) con `RYDIT_DEMO_FRAMES`. |
 | Avance 3D | ✅ / 🟡 | `ry3d-gfx` funciona sobre SDL2 dentro de FBO (`check_ry3d_sdl2`: 21477 píxeles rojos); fuera de FBO `DrawModel`/`GetWorldToScreen` siguen ligados a `rcore`. |
 | Servicios Termux | 🟡 | `ensure_pulseaudio()` y el hint `SDL_VIDEO_X11_FORCE_EGL=1` son específicos de Termux/X11; conviene gatearlos por `cfg`. |
@@ -214,7 +236,7 @@ Progreso: ████████████████████ 100%
 | **v0.26.0** | Audio + Render + Input | ✅ Completado |
 | **v0.27.0** | Texto, TUI, HUDs/UI, 3D-SDL2, assets y robustez CLI/editor | ✅ Completado (deuda llevada a v0.28) |
 | **v0.28.0** | Editor v1.0 Alpha, multi-ventana, assets/HUD y control táctil/Bluetooth | 🔄 Absorbida por v0.30.0 |
-| **v0.30.0** | Núcleo multiplataforma + demos refrescados + git/crates.io + 3D | 🔄 En curso |
+| **v0.30.0** | Núcleo multiplataforma + demos refrescados + git/crates.io + 3D | 🔄 En curso — PR #1 con CI Linux verde, pendiente de merge |
 | **v1.0.0**  | Motor Universal Estable | ⏳ Pendiente |
 
 ---
@@ -261,7 +283,8 @@ v0.24.0   ████████████████████ 100%
 v0.25.0   ████████████████████ 100%
 v0.26.0   ████████████████████ 100%
 v0.27.0   ████████████████████ 100% (CERRADO)
-v0.28.0   ██░░░░░░░░░░░░░░░░░░  10% (ACTUAL)
+v0.28.0   ██░░░░░░░░░░░░░░░░░░  10% (ABSORBIDA POR v0.30.0)
+v0.30.0   ██████████░░░░░░░░░░  50% (EN CURSO — PR #1 CI verde)
 v1.0.0    ░░░░░░░░░░░░░░░░░░░░   0%
 ```
 
@@ -269,12 +292,14 @@ v1.0.0    ░░░░░░░░░░░░░░░░░░░░   0%
 
 <div align="center">
 
-**Ry-Dit v0.28.0 - ROADMAP ACTUALIZADO (2026-12-15)**
+**Ry-Dit v0.30.0 - ROADMAP ACTUALIZADO (2026-12-16)**
 
-*TUI y 3D-over-SDL2 quedaron cerrados en v0.27; `demo_tui` compilado y probado.*
+*TUI y 3D-over-SDL2 quedaron cerrados en v0.27; `demo_tui` compilado y probado, y ahora sobrevive 8s en el smoke de CI bajo Xvfb.*
 
-*No se encontró binario Bluetooth/gamepad en `target/release`: solo fuentes en `pendientes_importantes`.*
+*PR #1 con Linux en verde; macOS/Windows experimentales se omiten en PR y se ejecutan en push a main.*
 
-*Prioridad v0.28: revivir ese demo, assets/HUDs, multi-ventana y validación en Termux-X11 real.*
+*No se encontró binario Bluetooth/gamepad en `target/release`: solo fuentes en `pendientes_importantes`; `demo_gamepad.rs` se excluyó solo en esta primera prueba de CI.*
+
+*Prioridad: reintegrar gamepad y demos actuales al smoke, reanudar crates.io y validar en Termux-X11 real.*
 
 </div>
